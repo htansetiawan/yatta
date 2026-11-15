@@ -10,7 +10,8 @@ Yatta (やった, Japanese for *"Yay!"* or *"I did it!"*) is a personal avatar s
   - **Expressive** (experimental): [LongCat-Video-Avatar 1.5](https://github.com/meituan-longcat/LongCat-Video) generates the whole video from one photo, so the head and face move freely.
   - **Fast:** a [GaussianTalker](https://github.com/cvlab-kaist/GaussianTalker) avatar trained on 3–6 minutes of video. It renders in about 20 s and supports custom backgrounds.
 - **Voices:**
-  - [ElevenLabs](https://elevenlabs.io) stock voices.
+  - [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) stock voices (free and local; English). This is the default.
+  - [ElevenLabs](https://elevenlabs.io) stock voices (paid credits).
   - Meta MMS (free and local; English and Indonesian).
   - Your own voice, cloned from 10–15 s of speech with [F5-TTS](https://github.com/SWivid/F5-TTS) through [narrate](https://github.com/htansetiawan/narrate).
   - An uploaded or recorded audio file.
@@ -30,7 +31,7 @@ backend/yatta/
    api.py       /api/v1 routers: session, status, avatars, voices, uploads, renders, trainings
    schemas.py   request/response models → OpenAPI (/api/v1/openapi.json, docs at /api/docs)
    services.py  render queue (one GPU worker), training manager, voice clones, Quick avatars
-   steps.py     speech (ElevenLabs, MMS, cloned voices), audio levels, final MP4
+   steps.py     speech (Kokoro, ElevenLabs, MMS, cloned voices), audio levels, final MP4
    gpu.py       GPU gate: never compete with other projects' jobs
    engines/     one module per video model (LatentSync, LongCat, GaussianTalker) + the registry
    core.py      pure helpers (pose looping, log parsing, registry)
@@ -105,6 +106,7 @@ Yatta's own code is © Henry Tan. The engines it drives have their own licences:
 | Basel Face Model | Non-commercial |
 | F5-TTS weights | CC-BY-NC 4.0 |
 | MMS voices | CC-BY-NC 4.0 |
+| Kokoro-82M | Apache-2.0 |
 | LatentSync | Apache-2.0 |
 | LongCat-Video-Avatar | MIT |
 | MiniMax H3 | MiniMax H3 Community License (US use by authorization) |

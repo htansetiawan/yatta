@@ -48,6 +48,7 @@ class Status(Model):
     gpu: Gpu
     disk_free_gb: float
     elevenlabs: bool
+    kokoro: bool = False
     clone: bool
     engines: dict[str, bool]
     queue: dict
@@ -123,13 +124,14 @@ class Voice(Model):
 
 class VoiceCatalogue(Model):
     elevenlabs: list[Voice]
+    kokoro: list[Voice] = []
     mms: list[Voice]
     clone: list[Voice]
     clone_available: bool
 
 
 class VoiceSampleRequest(BaseModel):
-    provider: Literal["elevenlabs", "mms"]
+    provider: Literal["elevenlabs", "kokoro", "mms"]
     id: str
 
 
@@ -181,7 +183,7 @@ class Background(Model):
 # ---- renders ---------------------------------------------------------------------------------------
 
 class VoiceChoice(BaseModel):
-    provider: Literal["elevenlabs", "mms", "clone", "upload"]
+    provider: Literal["elevenlabs", "kokoro", "mms", "clone", "upload"]
     id: Optional[str] = None
 
 

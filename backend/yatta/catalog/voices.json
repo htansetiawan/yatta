@@ -22,6 +22,17 @@
     {"id": "Xb7hH8MSUJpSbSDYk0k2", "name": "Alice", "gender": "female", "accent": "British", "style": "confident"},
     {"id": "pFZP5JQG7iQjIQuC4Bku", "name": "Lily", "gender": "female", "accent": "British", "style": "warm"}
   ],
+  "kokoro": [
+    {"id": "am_michael", "name": "Michael", "gender": "male", "accent": "American", "style": "clear · free, local"},
+    {"id": "am_fenrir", "name": "Fenrir", "gender": "male", "accent": "American", "style": "deep · free, local"},
+    {"id": "am_puck", "name": "Puck", "gender": "male", "accent": "American", "style": "upbeat · free, local"},
+    {"id": "af_heart", "name": "Heart", "gender": "female", "accent": "American", "style": "warm · free, local"},
+    {"id": "af_bella", "name": "Bella", "gender": "female", "accent": "American", "style": "bright · free, local"},
+    {"id": "af_nicole", "name": "Nicole", "gender": "female", "accent": "American", "style": "soft · free, local"},
+    {"id": "bm_george", "name": "George (Kokoro)", "gender": "male", "accent": "British", "style": "calm · free, local"},
+    {"id": "bm_fable", "name": "Fable", "gender": "male", "accent": "British", "style": "storyteller · free, local"},
+    {"id": "bf_emma", "name": "Emma", "gender": "female", "accent": "British", "style": "crisp · free, local"}
+  ],
   "mms": [
     {"id": "eng", "name": "MMS English", "gender": "male", "accent": "generic", "style": "free, local"},
     {"id": "ind", "name": "MMS Indonesian", "gender": "male", "accent": "Bahasa Indonesia", "style": "free, local"}

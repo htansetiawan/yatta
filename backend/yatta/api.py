@@ -67,7 +67,7 @@ def delete_session(response: Response):
 def status():
     queue = renders().list()
     return {"gpu": gpu.status(), "disk_free_gb": round(shutil.disk_usage(settings.data).free / 1e9, 1),
-            "elevenlabs": steps.elevenlabs_available(), "clone": steps.clone_available(),
+            "elevenlabs": steps.elevenlabs_available(), "kokoro": steps.kokoro_available(), "clone": steps.clone_available(),
             "engines": {engine["id"]: engine["available"] for engine in engines.info()},
             "queue": {"active": sum(j["state"] not in services.TERMINAL for j in queue),
                       "waiting_gpu": sum(j["state"] == "waiting_gpu" for j in queue)},
@@ -134,7 +134,8 @@ def catalogue():
 @router.get("/voices", response_model=schemas.VoiceCatalogue, tags=["voices"])
 def voices():
     data = catalogue()
-    return {"elevenlabs": data["elevenlabs"], "mms": data["mms"], "clone_available": steps.clone_available(),
+    return {"elevenlabs": data["elevenlabs"], "kokoro": data.get("kokoro", []) if steps.kokoro_available() else [],
+            "mms": data["mms"], "clone_available": steps.clone_available(),
             "clone": [{"id": v["id"], "name": v["name"], "state": v["state"], "detail": v.get("detail"),
                        "accent": "cloned", "style": "your voice · F5-TTS",
                        "sample_url": f"/media/clone/{v['id']}/sample.wav" if v["state"] == "ready" else None}

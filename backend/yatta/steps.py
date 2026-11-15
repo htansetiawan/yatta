@@ -18,6 +18,8 @@ from yatta.config import PACKAGE, settings
 ROOT = settings.gaussian_talker  # research repository: tool environments and scripts
 PY = settings.gt_python
 TTS_PY = settings.mms_python
+KOKORO_PY = settings.kokoro_python
+KOKORO = Path(__file__).resolve().parents[1] / "scripts/kokoro_tts.py"
 NARRATE = settings.narrate  # htansetiawan/narrate (F5-TTS)
 MAX_SECONDS = 300  # 5 minutes (Henry, 2026-10-26)
 
@@ -66,7 +68,7 @@ def image_size(path):
 # ---- speech ------------------------------------------------------------------------------------------
 
 def synthesize(voice, text, upload, out_wav, log):
-    """Produce speech audio for a job. voice = {"provider": "elevenlabs"|"mms"|"clone"|"upload", "id": ...}."""
+    """Produce speech audio for a job. voice = {"provider": "elevenlabs"|"kokoro"|"mms"|"clone"|"upload", "id": ...}."""
     provider = voice["provider"]
     if provider == "elevenlabs":
         voices = json.loads((PACKAGE / "catalog/voices.json").read_text())
@@ -77,6 +79,10 @@ def synthesize(voice, text, upload, out_wav, log):
         if profile.get("state") != "ready":
             raise StepError("this cloned voice is not ready yet")
         narrate(profile, text, out_wav, log)
+    elif provider == "kokoro":
+        if not kokoro_available():
+            raise StepError("Kokoro is not installed on the server")
+        run([KOKORO_PY, KOKORO, "--voice", voice["id"], "--text", text, "--output", out_wav], log)
     elif provider == "mms":
         run([TTS_PY, ROOT / "scripts/synthesize_speech.py", "--lang", voice["id"], "--text", text, "--output", out_wav], log)
     elif provider == "upload":
@@ -85,6 +91,10 @@ def synthesize(voice, text, upload, out_wav, log):
         ffmpeg(["-i", upload, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", out_wav], log)
     else:
         raise StepError(f"unknown voice provider {provider}")
+
+
+def kokoro_available():
+    return Path(KOKORO_PY).is_file() and KOKORO.is_file()
 
 
 def clone_available():

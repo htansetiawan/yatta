@@ -7,7 +7,7 @@ import { CloneDialog } from "./Voices";
 import { Choice, ChoiceList } from "../components/choices";
 
 type Mode = "text" | "upload" | "record";
-type Provider = "clone" | "elevenlabs" | "mms";
+type Provider = "clone" | "kokoro" | "elevenlabs" | "mms";
 type Bg = { type: "original" } | { type: "color"; value: string } | { type: "image"; upload: string };
 interface Draft {
   mode: Mode; text: string; provider: Provider; voice: string; engine: string; avatar?: string; feature?: string; background: Bg;
@@ -17,7 +17,7 @@ const COLORS = ["#ffffff", "#f1ede6", "#dfe4ea", "#e8e0d2", "#1c1c1c"];
 export default function Create() {
   const toast = useToast();
   const [draft, setDraft] = useState<Draft>(() => ({
-    mode: "text", text: "", provider: "elevenlabs", voice: "nPczCjzI2devNBz1zQrb", engine: "latentsync", background: { type: "original" },
+    mode: "text", text: "", provider: "kokoro", voice: "am_michael", engine: "latentsync", background: { type: "original" },
     ...store.get<Partial<Draft>>("create", {}),
   }));
   const [avatars, setAvatars] = useState<Avatar[]>([]);
@@ -199,14 +199,15 @@ export default function Create() {
           <section>
             <div className="section-label"><span>Voice<span className="kanji">声</span></span></div>
             {draft.mode === "text" ? <>
-              <div className="seg">{(["clone", "elevenlabs", "mms"] as Provider[]).map((p) => (
+              <div className="seg">{(["clone", "kokoro", "elevenlabs", "mms"] as Provider[]).map((p) => (
                 <button key={p} className={draft.provider === p ? "active" : ""} onClick={() => {
                   const ready = (voices?.[p] ?? []).filter((v) => !v.state || v.state === "ready");
                   update({ provider: p, voice: ready[0]?.id ?? "" });
-                }}>{{ clone: "My voices", elevenlabs: "ElevenLabs", mms: "Free" }[p]}</button>
+                }}>{{ clone: "My voices", kokoro: "Kokoro", elevenlabs: "ElevenLabs", mms: "MMS" }[p]}</button>
               ))}</div>
               {draft.provider === "clone" && <button className="btn sm" style={{ width: "100%", marginBottom: 8 }} onClick={() => setCloning(true)}>＋ Clone a voice</button>}
               {draft.provider === "elevenlabs" && status && !status.elevenlabs && <div className="notice warn">No ElevenLabs key on the server.</div>}
+              {draft.provider === "elevenlabs" && <div className="notice">ElevenLabs uses paid credits. Kokoro is free and runs on this machine.</div>}
               <ChoiceList choices={voiceChoices} selected={draft.voice} onSelect={(id) => update({ voice: id })} noun="voices"
                 empty={<p className="small muted">{draft.provider === "clone" ? "No cloned voices yet." : "No voices available."}</p>} />
             </> : <div className="notice">Your uploaded or recorded audio is the voice.</div>}

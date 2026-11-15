@@ -742,6 +742,11 @@ export interface components {
             disk_free_gb: number;
             /** Elevenlabs */
             elevenlabs: boolean;
+            /**
+             * Kokoro
+             * @default false
+             */
+            kokoro: boolean;
             /** Clone */
             clone: boolean;
             /** Engines */
@@ -953,6 +958,11 @@ export interface components {
         VoiceCatalogue: {
             /** Elevenlabs */
             elevenlabs: components["schemas"]["Voice"][];
+            /**
+             * Kokoro
+             * @default []
+             */
+            kokoro: components["schemas"]["Voice"][];
             /** Mms */
             mms: components["schemas"]["Voice"][];
             /** Clone */
@@ -968,7 +978,7 @@ export interface components {
              * Provider
              * @enum {string}
              */
-            provider: "elevenlabs" | "mms" | "clone" | "upload";
+            provider: "elevenlabs" | "kokoro" | "mms" | "clone" | "upload";
             /** Id */
             id?: string | null;
         };
@@ -978,7 +988,7 @@ export interface components {
              * Provider
              * @enum {string}
              */
-            provider: "elevenlabs" | "mms";
+            provider: "elevenlabs" | "kokoro" | "mms";
             /** Id */
             id: string;
         };

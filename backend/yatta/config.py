@@ -87,6 +87,11 @@ class Settings:
         return self.gt(".local/envs/tts/bin/python")
 
     @property
+    def kokoro_python(self):
+        """Kokoro-82M (open-source TTS, Apache 2.0) in its own environment: kokoro, misaki, soundfile, en_core_web_sm."""
+        return self.gt(".local/envs/kokoro/bin/python")
+
+    @property
     def studio_python(self):
         """Interpreter running this server (used by training scripts to query the GPU gate)."""
         import sys

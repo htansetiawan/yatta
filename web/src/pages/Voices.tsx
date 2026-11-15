@@ -35,8 +35,8 @@ export default function Voices() {
           ))}
         </div>
       ) : <div className="empty" style={{ marginBottom: 32 }}><h2>No cloned voices yet</h2><p>Record yourself for 10–15 seconds and Yatta speaks any script in your voice.</p></div>}
-      <div className="section-label"><span>Stock voices<span className="kanji">標準</span></span><span className="faint small">ElevenLabs · Meta MMS</span></div>
-      <div className="card">{[...(voices?.elevenlabs ?? []), ...(voices?.mms ?? [])].map((v) => (
+      <div className="section-label"><span>Stock voices<span className="kanji">標準</span></span><span className="faint small">Kokoro · ElevenLabs · Meta MMS</span></div>
+      <div className="card">{[...(voices?.kokoro ?? []), ...(voices?.elevenlabs ?? []), ...(voices?.mms ?? [])].map((v) => (
         <div key={v.id} className="job-row">
           <span className="chip" style={{ background: chipColor(v.id) }}>{v.name[0]}</span>
           <div className="grow"><div className="title">{v.name}</div><div className="small muted">{[v.gender, v.accent, v.style].filter(Boolean).join(" · ")}</div></div>
