@@ -116,6 +116,7 @@
     .hero .lead { margin-top: 26px; font-size: 18px; line-height: 1.6; color: var(--sumi-2); max-width: 30em; }
     .hero .cta { margin-top: 34px; display: flex; flex-wrap: wrap; gap: 12px; }
     .hero .note { margin-top: 18px; font-size: 13px; color: var(--sumi-3); display: flex; align-items: center; gap: 8px; }
+    .hero .note a { text-decoration: underline; text-underline-offset: 3px; }
     .dot { width: 7px; height: 7px; border-radius: 50%; background: #6f8f4e; flex: none; box-shadow: 0 0 0 3px rgba(111, 143, 78, .16); }
     .vertical {
       position: absolute; right: max(18px, calc((100vw - var(--wrap)) / 2 - 64px)); top: 72px; z-index: 0;
@@ -254,6 +255,15 @@
     footer .links a:hover { color: var(--sumi); }
     footer .fine { grid-column: 1 / -1; font-size: 12.5px; color: var(--sumi-3); border-top: 1px solid var(--line); padding-top: 20px; }
 
+    .trailer { position: relative; aspect-ratio: 16 / 9; border-radius: 18px; overflow: hidden; background: var(--sumi); border: 1px solid var(--line-strong); }
+    .trailer iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+    .results { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 40px; border-top: 1px solid var(--line-strong); }
+    .result { padding: 24px 24px 4px 0; }
+    .result + .result { padding-left: 24px; border-left: 1px solid var(--line); }
+    .result b { display: block; font-family: var(--serif); font-size: clamp(30px, 3.4vw, 40px); font-weight: 600; line-height: 1.1; color: var(--shu); }
+    .result span { display: block; margin-top: 8px; color: var(--sumi-2); font-size: 14.5px; }
+    .fine-print { margin-top: 18px; font-size: 13px; color: var(--sumi-3); max-width: 60em; }
+
     .reveal { opacity: 0; transform: translateY(14px); transition: opacity .7s ease, transform .7s ease; }
     .reveal.in { opacity: 1; transform: none; }
 
@@ -263,6 +273,8 @@
       .section-head { gap: 16px; margin-bottom: 40px; }
       .vertical { display: none; }
       .voices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .result:nth-child(3) { padding-left: 0; border-left: 0; }
       .top nav { display: none; }
     }
     @media (max-width: 680px) {
@@ -310,6 +322,7 @@
         <div><div class="brand-name">Yatta</div><div class="brand-jp">やった</div></div>
       </a>
       <nav aria-label="Sections">
+        <a href="#trailer">Trailer</a>
         <a href="#how">How it works</a>
         <a href="#engines">Engines</a>
         <a href="#voices">Voices</a>
@@ -335,7 +348,7 @@
             <a class="btn shu lg" href="https://yatta.enrica.ai/">Open the studio <svg aria-hidden="true"><use href="#arrow" /></svg></a>
             <a class="btn lg" href="https://github.com/htansetiawan/yatta"><svg aria-hidden="true"><use href="#github" /></svg>View on GitHub</a>
           </div>
-          <p class="note"><span class="dot"></span>Private beta · access by key</p>
+          <p class="note"><span class="dot"></span>Private beta · access key from the author · <a href="#trailer">watch the trailer</a></p>
         </div>
 
         <div class="mock" aria-label="The Create screen of the Yatta studio" role="img">
@@ -371,7 +384,7 @@
               <div class="script">Hello from Yatta — this is my avatar. I wrote these words a minute ago, and now I am saying them<span class="caret"></span></div>
               <div class="label">Voice <span>声</span></div>
               <div class="option selected"><span class="chip">M</span><span class="grow">My voice<span class="sub">Cloned · English</span></span><span class="badge shu">Yours</span></div>
-              <div class="option"><span class="chip ink">E</span><span class="grow">ElevenLabs<span class="sub">19 stock voices</span></span></div>
+              <div class="option"><span class="chip ink">K</span><span class="grow">Kokoro<span class="sub">Stock voices · free · local</span></span></div>
               <div class="label">Engine <span>方式</span></div>
               <div class="seg"><span class="on">Realistic</span><span>Fast</span></div>
               <div class="generate"><svg aria-hidden="true"><use href="#spark" /></svg>Generate</div>
@@ -381,6 +394,25 @@
         </div>
       </div>
       <svg class="waves" viewBox="0 0 400 110" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><rect width="400" height="110" fill="url(#seigaiha)" /></svg>
+    </section>
+
+    <section class="band" id="trailer">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <div><div class="tag"><span class="jp">映像</span>Trailer</div><h2>Two minutes of Yatta.</h2></div>
+          <p>Yatta was a final project for CS 2823R at Harvard: can open-source models give you an avatar you fully own, on one GPU at home? We tested eight models on four people and asked raters to tell real from generated.</p>
+        </div>
+        <div class="trailer reveal">
+          <iframe src="https://www.youtube-nocookie.com/embed/dzVj8jo94no" title="Yatta trailer" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+        </div>
+        <div class="results reveal">
+          <div class="result"><b>69%</b><span>of LatentSync clips judged real in blind pairs (real video: 93%)</span></div>
+          <div class="result"><b>24 of 26</b><span>direct pairs where raters preferred it over a 3D head trained on the person</span></div>
+          <div class="result"><b>0.94</b><span>face similarity to the real person after a full minute, with no drift</span></div>
+          <div class="result"><b>12–18 s</b><span>of GPU time per second of video, with no training</span></div>
+        </div>
+        <p class="fine-print">6 raters, 204 judgments. Rated clips were shown at 360 px per side with the real recording's own audio, so 69% is a best case on a small screen.</p>
+      </div>
     </section>
 
     <section class="band paper" id="how">
@@ -410,7 +442,7 @@
             <ul class="facts">
               <li><span>You provide</span><span>A 15–60 s clip</span></li>
               <li><span>Training</span><span>None</span></li>
-              <li><span>Render time</span><span>About 13 s per second of speech</span></li>
+              <li><span>Render time</span><span>12–18 s per second of speech</span></li>
               <li><span>Best for</span><span>Natural, true-to-life videos</span></li>
             </ul>
           </article>
@@ -436,7 +468,7 @@
         </div>
         <div class="voices">
           <article class="card voice reveal"><div class="glyph">私</div><h3>Your own voice</h3><p>Cloned from 10–15 seconds of you speaking, with F5-TTS. It runs on the same machine as the studio.</p><span class="badge shu">Cloned</span></article>
-          <article class="card voice reveal"><div class="glyph">響</div><h3>ElevenLabs</h3><p>A catalogue of polished stock voices for narration, explainers and characters.</p><span class="badge">Stock voices</span></article>
+          <article class="card voice reveal"><div class="glyph">響</div><h3>Stock voices</h3><p>Kokoro-82M voices that run locally and cost nothing; ElevenLabs is an optional cloud catalogue.</p><span class="badge ok">Free · local</span></article>
           <article class="card voice reveal"><div class="glyph">無</div><h3>Meta MMS</h3><p>Free voices that run locally, in English and Indonesian.</p><span class="badge ok">Free · local</span></article>
           <article class="card voice reveal"><div class="glyph">録</div><h3>Upload or record</h3><p>Bring your own audio, from a voice memo or from a video with sound, and Yatta lip-syncs to it.</p><span class="badge">WAV · MP3 · M4A</span></article>
         </div>
