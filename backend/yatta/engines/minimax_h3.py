@@ -10,6 +10,9 @@ a little slower than the reference, so each piece gets 5 % + 0.2 s more frames (
 the time), and the final video keeps H3's own soundtrack (which matches the lips), with each piece's trailing silence
 trimmed before joining.
 
+ComfyUI runs with --disable-pinned-memory: pinning took ~11 GB of RAM on top of the model, and on a 31 GB machine the
+Whisper word check between takes then ran it out of memory (the system killed ComfyUI mid-render).
+
 ComfyUI is started for each render, as its own systemd unit (``yatta-comfyui-<job>``) with its own memory limit, and
 stopped afterwards: even idle it keeps about 40 GB of GPU memory, and loading H3 takes about 25 GB of RAM. Inside
 Yatta's own unit (24 GB, no swap) running out of memory killed the whole service and the render looped.
@@ -165,6 +168,7 @@ def start_server(log, unit, timeout=300, memory="27G"):
     internet). Returns the unit name; ``stop_server`` stops it."""
     subprocess.run(["systemctl", "--user", "stop", unit], capture_output=True)  # leftovers of an interrupted render
     command = (f"exec {shlex.quote(str(PY))} main.py --listen 127.0.0.1 --port {PORT} --offline --disable-metadata "
+               f"--disable-pinned-memory "
                f">> {shlex.quote(str(log))} 2>&1")
     subprocess.run(["systemd-run", "--user", f"--unit={unit}", "--collect", "-p", f"MemoryMax={memory}",
                     "-p", "MemorySwapMax=4G", "-p", "LimitNOFILE=1048576", f"--working-directory={COMFY}",
