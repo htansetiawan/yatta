@@ -134,10 +134,10 @@ class StudioCoreTests(unittest.TestCase):
         self.assertEqual(core.split_at_pauses([(1.0, 1.2)], 20.0), [(0.0, 10.0), (10.0, 20.0)])
         pieces = core.split_at_pauses([(i * 2.0, i * 2.0 + 0.3) for i in range(1, 150)], 300.0)
         self.assertTrue(all(b - a <= 14.5 for a, b in pieces) and pieces[-1][1] == 300.0)
-        words = [[0.0, 0.6, "Hi,"], [0.7, 1.7, "I am Enrica."], [6.5, 7.0, "Today"], [7.1, 14.0, "we talk."],
+        words = [[0.0, 0.6, "Hi,"], [0.7, 1.7, "I am Sam."], [6.5, 7.0, "Today"], [7.1, 14.0, "we talk."],
                  [14.4, 20.0, "Bye."]]
         # 20 s needs two pieces of at most 13 s; the only gap that keeps both at least 5.2 s long is 7.0-7.1
-        self.assertEqual(core.split_words(words, 20.0), [(0.0, 7.05, "Hi, I am Enrica. Today", 0, 3), (7.05, 20.0, "we talk. Bye.", 3, 5)])
+        self.assertEqual(core.split_words(words, 20.0), [(0.0, 7.05, "Hi, I am Sam. Today", 0, 3), (7.05, 20.0, "we talk. Bye.", 3, 5)])
         self.assertEqual(core.split_words([[0.0, 3.0, "Short."]], 3.2), [(0.0, 3.2, "Short.", 0, 1)])
 
     def test_word_error_rate(self):
