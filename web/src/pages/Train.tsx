@@ -112,7 +112,9 @@ function QuickCard() {
     try {
       const rec = await uploadFile(f, "video", (p) => setStatus(`Uploading… ${Math.round(p * 100)}%`));
       setUpload(rec.id); setStatus(`${fmtSeconds(rec.seconds)} uploaded`);
-      if (!name) setName(f.name.replace(/\.[^.]+$/, ""));
+      // Suggest the file's name unless it is a camera default (IMG_8913, VID_…, MOV_…), which says nothing.
+      const stem = f.name.replace(/\.[^.]+$/, "");
+      if (!name && !/^(IMG|VID|MOV|PXL|DSC|MVI)[_-]?\d+/i.test(stem)) setName(stem);
     } catch (e) { setStatus((e as Error).message); }
   };
   const create = async () => {
@@ -132,10 +134,10 @@ function QuickCard() {
         <span className="small muted">{status}</span>
       </div>
       <label className="check"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />This is me, or this person agreed to an avatar.</label>
-      <div style={{ display: "flex", justifyContent: "flex-end" }}><button className="btn primary" disabled={!upload || !consent} onClick={create}>Create Quick avatar</button></div>
+      <div style={{ display: "flex", justifyContent: "flex-end" }}><button className="btn primary" disabled={!upload || !consent || !name.trim()} title={!name.trim() ? "Give the avatar a name" : undefined} onClick={create}>Create Quick avatar</button></div>
       {items.length > 0 && <div className="file-list">{items.map((q) => (
         <div key={q.id} className="file-item"><div className="grow"><div style={{ fontWeight: 500 }}>{q.name}</div>
-          <div className="small muted">{q.state === "ready" ? `${fmtSeconds(q.seconds)} clip · ready in Create` : q.state === "failed" ? q.detail : "Cropping…"}</div></div>
+          <div className="small muted">{q.state === "ready" ? `${fmtSeconds(q.seconds)} clip · ready in Create` : q.state === "failed" ? q.detail : q.detail || "Preparing…"}</div></div>
           <span className={`badge ${q.state === "ready" ? "ok" : q.state === "failed" ? "shu" : "warn"}`}>{q.state}</span></div>
       ))}</div>}
     </div>

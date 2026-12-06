@@ -303,7 +303,7 @@ def delete_clone(voice_id):
 # ---- quick avatars (Realistic engine only) -----------------------------------------------------
 
 def create_quick(name, source, consent, start=None, end=None, summary=""):
-    """Register a face clip as a Quick avatar and crop it to a 512x512, 25 fps square in the background."""
+    """Register a face clip as a Quick avatar and crop it to a 1024x1024, 25 fps square in the background."""
     if not consent:
         raise ValueError("confirm that this is you or that the person agreed")
     quick_id = core.slugify(name, "quick") + "-" + uuid.uuid4().hex[:4]
@@ -320,20 +320,30 @@ def prepare_quick(quick_id):
     folder = DATA / "quick" / quick_id
     quick = read_json(folder / "quick.json")
     log = folder / "prepare.log"
+    def step(detail):  # shown on the Train and Create pages while the avatar prepares
+        quick["detail"] = detail
+        write_json(folder / "quick.json", quick)
+
     try:
         trimmed = folder / "source.mp4"
         cut = (["-ss", str(quick["start"])] if quick.get("start") else []) + \
               (["-to", str(quick["end"])] if quick.get("end") else [])
-        steps.ffmpeg(cut + ["-i", quick["source"], "-c:v", "libx264", "-crf", "14", "-pix_fmt", "yuv420p",
-                               "-an", trimmed], log)
+        step("Converting the video (1 of 3)")
+        # An intermediate copy (deleted below): a fast preset, since a 4K phone video at the default took minutes.
+        steps.ffmpeg(cut + ["-i", quick["source"], "-c:v", "libx264", "-preset", "veryfast", "-crf", "14",
+                            "-pix_fmt", "yuv420p", "-an", trimmed], log)
+        step("Finding the face (2 of 3)")
         steps.run([steps.PY, core.ROOT / "scripts/select_crop.py", "--source", trimmed, "--output",
-                      folder / "crop.json", "--detect-scale", "2.0"], log)
+                      folder / "crop.json", "--detect-scale", "2.0",
+                       # 1024 px (face framed as at 512): LatentSync then pastes its mouth into sharp footage
+                       "--out-size", "1024", "--target-face-width", "500"], log)
         crop = json.loads((folder / "crop.json").read_text())
+        step("Cutting the face clip (3 of 3)")
         steps.ffmpeg(["-i", trimmed, "-vf", crop["filter"], "-c:v", "libx264", "-crf", "14", "-pix_fmt", "yuv420p",
                          "-an", folder / "clip.mp4"], log)
         steps.ffmpeg(["-ss", "1", "-i", folder / "clip.mp4", "-frames:v", "1", "-q:v", "3", folder / "poster.jpg"], log)
         trimmed.unlink()
-        quick.update(state="ready", crop=crop["filter"], seconds=steps.duration(folder / "clip.mp4"))
+        quick.update(state="ready", detail=None, crop=crop["filter"], seconds=steps.duration(folder / "clip.mp4"))
     except Exception as error:  # noqa: BLE001
         quick.update(state="failed", detail=str(error)[:300])
     write_json(folder / "quick.json", quick)

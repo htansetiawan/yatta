@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, Avatar, Background, call, EngineInfo, Render, RenderCreate, Status, uploadFile, VoiceCatalogue } from "../api/client";
+import { api, Avatar, Background, call, EngineInfo, Quick, Render, RenderCreate, Status, uploadFile, VoiceCatalogue } from "../api/client";
 import { chipColor, fmtSeconds, icons, store, usePoll, useToast } from "../components/ui";
 import { isActive, jobEngine, JobRow, PublishModal } from "../components/renders";
 import { CloneDialog } from "./Voices";
@@ -48,6 +48,18 @@ export default function Create() {
     refreshRenders();
   }, [refreshRenders, refreshVoices, toast]);
   usePoll(refreshRenders, 3000, renders.some(isActive));
+  // Quick avatars still preparing are not faces yet: list them under Face so a fresh upload doesn't look lost,
+  // and reload the faces when one becomes ready.
+  const [preparing, setPreparing] = useState<Quick[]>([]);
+  const refreshPreparing = useCallback(() => call(api.GET("/api/v1/quick")).then((qs) => {
+    const now = qs.filter((q) => q.state === "preparing");
+    setPreparing((before) => {
+      if (before.some((b) => !now.find((q) => q.id === b.id))) call(api.GET("/api/v1/avatars")).then(setAvatars).catch(() => {});
+      return now;
+    });
+  }).catch(() => {}), []);
+  useEffect(() => { refreshPreparing(); }, [refreshPreparing]);
+  usePoll(refreshPreparing, 5000, preparing.length > 0);
   const retryRender = async (j: Render) => {
     try { await call(api.POST("/api/v1/renders/{job_id}/retry", { params: { path: { job_id: j.id } } })); setFocus(j.id); refreshRenders(); }
     catch (e) { toast((e as Error).message, true); }
@@ -186,6 +198,7 @@ export default function Create() {
           <section>
             <div className="section-label"><span>Face<span className="kanji">顔</span></span><Link className="faint small" to="/avatars">Gallery</Link></div>
             <ChoiceList choices={faceChoices} selected={avatar?.id} onSelect={pickFace} noun="faces" />
+            {preparing.map((q) => <div key={q.id} className="notice" style={{ marginTop: 8 }}><b>{q.name}</b> is still preparing: {q.detail || "starting"}. It appears here when ready.</div>)}
             {avatar && !avatarFits && <div className="notice warn" style={{ marginTop: 8 }}>{avatar.name} can't be rendered with {engine?.model} ({misfit.toLowerCase()}). Pick another face or engine.</div>}
           </section>
 
