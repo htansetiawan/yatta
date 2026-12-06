@@ -16,7 +16,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 
-from yatta import api, auth, core, services, steps
+from yatta import api, auth, core, services, steps, study
 from yatta.config import PACKAGE, env, settings
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1"}
@@ -25,10 +25,10 @@ VERSION = "0.1.0"
 
 def is_public(path):
     """Reachable without a session. /media/render/ is checked per job (published videos only)."""
-    if path.startswith("/api/"):
-        return path in ("/api/v1/session", "/api/v1/openapi.json")
+    if path.startswith("/api/"):  # the rating study's routes check the rater's private token themselves
+        return path in ("/api/v1/session", "/api/v1/openapi.json") or path.startswith("/api/v1/study/")
     if path.startswith("/media/"):
-        return path.startswith("/media/render/")
+        return path.startswith(("/media/render/", "/media/study/"))
     return True  # web app shell, assets, share pages
 
 
@@ -147,6 +147,46 @@ def create_app():
         for key, value in values.items():
             page = page.replace("{{" + key + "}}", value)
         return page
+
+    # ---- rating study (private per-rater links; see yatta/study.py) -----------------------------------
+
+    def rater_or_404(token):
+        if not study.valid(token):
+            raise HTTPException(404)
+
+    @app.get("/rate/{token}", response_class=HTMLResponse, include_in_schema=False)
+    def rate_page(token: str):
+        rater_or_404(token)
+        return HTMLResponse((PACKAGE / "templates/rate.html").read_text(), headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/v1/study/{token}", include_in_schema=False)
+    def study_state(token: str):
+        rater_or_404(token)
+        return study.state(token)
+
+    @app.post("/api/v1/study/{token}/answers/{trial_id}", include_in_schema=False)
+    async def study_answer(token: str, trial_id: str, request: Request):
+        rater_or_404(token)
+        try:
+            return study.answer(token, trial_id, await request.json())
+        except KeyError:
+            raise HTTPException(404)
+        except ValueError as error:
+            raise HTTPException(400, str(error))
+
+    @app.post("/api/v1/study/{token}/finish", include_in_schema=False)
+    def study_finish(token: str):
+        rater_or_404(token)
+        study.finish(token)
+        return {"ok": True}
+
+    @app.get("/media/study/{token}/{trial_id}.mp4", include_in_schema=False)
+    def study_clip(token: str, trial_id: str):
+        rater_or_404(token)
+        path = study.clip(token, trial_id)
+        if not path:
+            raise HTTPException(404)
+        return FileResponse(path, media_type="video/mp4", headers={"Cache-Control": "private, max-age=86400"})
 
     # ---- web app ------------------------------------------------------------------------------------
 
