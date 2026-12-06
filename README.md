@@ -2,7 +2,21 @@
 
 **Your face. Your voice. Any words.**
 
-Yatta (やった, Japanese for *"Yay!"* or *"I did it!"*) is a personal avatar studio. You write a script and pick a face and a voice; Yatta renders a talking video you can download or share with a link.
+Yatta (やった, Japanese for *"Yay!"* or *"I did it!"*) is a personal avatar studio. You write a script and pick a face and a voice; Yatta renders a talking video you can download or share with a link. Everything runs on one GPU you own: your face and voice never leave the machine.
+
+## Final project
+
+Yatta is Henry Tan's final project for CS 2823R (Harvard, Fall 2026): can open-source models give you a personal avatar you fully own, on one workstation GPU? **Trailer:** [youtu.be/dzVj8jo94no](https://youtu.be/dzVj8jo94no).
+
+What we found, on four consenting people, 30 scripts and a blind A/B study (6 raters, 204 judgments):
+
+- **Zero-shot mouth editing works today.** People judged LatentSync 1.6 real 69% of the time, against 29% for a 3D GaussianTalker head trained on the person and 3% for LongCat-Video-Avatar. They preferred it over the 3D head in 24 of 26 direct pairs.
+- **It keeps your face.** ArcFace similarity to the real person stays at 0.94 for a whole minute, with no drift; the one-photo models score lower (MiniMax H3 0.88, LongCat 0.76 and falling).
+- **It costs 12–18 GPU-seconds per second of video** on one 48 GB GPU: about 12–18 minutes for a one-minute video, with no training.
+- **Fine-tuning on the person did not help.** Per-person fine-tunes were worse in every new place we tested, and one fine-tune on all 37.5 minutes of footage was worse in 31 of 36 held-out tests and better in none. Raters could not tell fine-tuned from stock.
+- **Older open models were worse.** Wav2Lip, MuseTalk, SadTalker and EchoMimic all scored below LatentSync on lip sync and on keeping the face, over the same 30 scripts.
+
+Caveat: the rated clips were shown at 360 × 360 px per side, and the real-vs-LatentSync pairs used the real recording's own audio, so 69% is a best case on a small screen. Singing and non-English speech remain open.
 
 - **Engines.** Each video model is a plug-in (`backend/yatta/engines/`), and the studio offers whichever are installed:
   - **Realistic:** [LatentSync 1.6](https://github.com/bytedance/LatentSync) keeps real footage of you and regenerates only the mouth to match the speech. It needs no training: a 15–60 s clip is enough.
@@ -11,13 +25,19 @@ Yatta (やった, Japanese for *"Yay!"* or *"I did it!"*) is a personal avatar s
   - **Fast:** a [GaussianTalker](https://github.com/cvlab-kaist/GaussianTalker) avatar trained on 3–6 minutes of video. It renders in about 20 s and supports custom backgrounds.
 - **Voices:**
   - [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) stock voices (free and local; English). This is the default.
-  - [ElevenLabs](https://elevenlabs.io) stock voices (paid credits).
+  - [ElevenLabs](https://elevenlabs.io) stock voices (optional; a cloud service with paid credits, so the script text leaves the machine).
   - Meta MMS (free and local; English and Indonesian).
   - Your own voice, cloned from 10–15 s of speech with [F5-TTS](https://github.com/SWivid/F5-TTS) through [narrate](https://github.com/htansetiawan/narrate).
   - An uploaded or recorded audio file.
 - **Sharing:** every video can get a public `/watch/<slug>` page with iMessage, WhatsApp and Open Graph previews.
+- **Quick avatars:** upload a short video of a face (15–60 s, facing the camera) and it is ready to use in a few minutes, cropped to 1024 × 1024 px.
+- **Rating study:** private per-rater links (`/rate/<token>`) for blind A/B comparisons of real and generated clips.
 
-Website: **[htansetiawan.github.io/yatta](https://htansetiawan.github.io/yatta/)** · Studio (private beta): [yatta.enrica.ai](https://yatta.enrica.ai/)
+## Try it
+
+- **Watch:** the [trailer](https://youtu.be/dzVj8jo94no) and the website, **[htansetiawan.github.io/yatta](https://htansetiawan.github.io/yatta/)**.
+- **Use the hosted studio:** [yatta.enrica.ai](https://yatta.enrica.ai/) is a private beta for course staff and invited testers, running on the author's GPU. Ask the author for the access key, then open `https://yatta.enrica.ai/?key=<key>` once to sign in. Only upload a face or voice that is yours or whose owner agreed.
+- **Run your own:** see [Run locally](#run-locally).
 
 This repository is the product system: the API, the render and training services, and the web app. It contains **no data, no media, no model weights and no keys**; those live on the host, outside the repository.
 
@@ -33,8 +53,9 @@ backend/yatta/
    services.py  render queue (one GPU worker), training manager, voice clones, Quick avatars
    steps.py     speech (Kokoro, ElevenLabs, MMS, cloned voices), audio levels, final MP4
    gpu.py       GPU gate: never compete with other projects' jobs
-   engines/     one module per video model (LatentSync, LongCat, GaussianTalker) + the registry
-   core.py      pure helpers (pose looping, log parsing, registry)
+   engines/     one module per video model (latentsync, minimax_h3, longcat, gaussiantalker) + the registry
+   study.py     rating study: private per-rater links, blind A/B trials, answers (page: templates/rate.html)
+   core.py      pure helpers (pose looping, speech splitting, log parsing, registry)
    training/    train_avatar.sh + configs: GaussianTalker training as a systemd unit
 site/           landing page, deployed to GitHub Pages by .github/workflows/pages.yml
 ```
@@ -46,7 +67,7 @@ Read [docs/architecture.md](docs/architecture.md) for the request lifecycle, the
 Requirements:
 - Linux with an NVIDIA GPU (developed on an RTX PRO 5000 Blackwell, 48 GB);
 - `ffmpeg`, [uv](https://docs.astral.sh/uv/) and Node 22;
-- the engine environments: a GaussianTalker checkout prepared like [gaussian-talker](https://github.com/henryatharvard/gaussian-talker) (`GAUSSIAN_TALKER_ROOT`), LatentSync with its checkpoints (`LATENTSYNC_ROOT`, `LATENTSYNC_PYTHON`), and optionally narrate (`NARRATE_BIN`).
+- the engine environments: a GaussianTalker checkout with its environments and scripts (`GAUSSIAN_TALKER_ROOT`), LatentSync with its checkpoints (`LATENTSYNC_ROOT`, `LATENTSYNC_PYTHON`), and optionally narrate (`NARRATE_BIN`), LongCat and ComfyUI for MiniMax H3. The research repository that prepares these, with the study code and data, is private because it contains participants' footage.
 
 ```bash
 cd backend && uv venv --python 3.11 && uv pip install -e ".[dev]" && cd ..
@@ -75,6 +96,17 @@ Settings come from the environment or from `~/.config/yatta/env` (`KEY=VALUE`, o
 | `YATTA_WORKER` | `1` | `0` serves the API without processing renders |
 
 Research avatars trained outside Yatta can be listed in `$YATTA_DATA/registry.json` ([example](docs/registry.example.json)).
+
+## Rating study
+
+```bash
+cd backend
+.venv/bin/python -m yatta.study new "Rater A"                  # prints https://<host>/rate/<token>
+.venv/bin/python -m yatta.study new "Rater B" --study finetune # main | finetune | backyard (see yatta/study.py)
+.venv/bin/python -m yatta.study list                           # links and progress
+```
+
+Each link is for one person: the trials come in a fixed random order, left and right are shuffled, and model names are never sent to the page. The trial manifest and clips (`YATTA_STUDY_MANIFEST`) and the answers (`$YATTA_DATA/study`) stay outside this repository.
 
 ## API
 

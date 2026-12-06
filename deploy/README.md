@@ -20,4 +20,4 @@ cloudflared tunnel route dns <tunnel-id> yatta.enrica.ai
 
 Other hosts in `YATTA_HOSTS` (for example the old `avatar.enrica.ai`) can keep their tunnel routes to the same port; Yatta redirects them to the canonical host.
 
-After a code change, rebuild the web app (`cd web && npm run build`) and run `systemctl --user restart yatta`.
+After a code change, rebuild the web app (`cd web && npm run build`) and run `systemctl --user restart yatta`. Restart only when no render is running: a restart puts the running job back in the queue.
