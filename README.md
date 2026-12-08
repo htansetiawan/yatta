@@ -169,15 +169,14 @@ curl -s -b jar -H 'X-Yatta: 1' -H 'Content-Type: application/json' \
 ## Development
 
 ```bash
-scripts/dev.sh                          # API on :8790 (no render worker) and Vite with hot reload on :5173
+scripts/dev.sh      # API on :8790 (no render worker) and Vite with hot reload on :5173
 
-cd backend
-uv run pytest -q                        # unit and API tests (no GPU or models needed)
-uv run ruff check . && uv run ruff format --check .
+# Backend: unit and API tests need no GPU or models
+(cd backend && uv run ruff check . && uv run ruff format --check . && uv run pytest -q)
 
-cd web
-npm run typecheck && npm run lint && npm run format:check && npm test
-npm run gen:api                         # regenerate src/api/schema.d.ts after changing backend/yatta/schemas.py
+# Web
+(cd web && npm run typecheck && npm run lint && npm run format:check && npm test)
+(cd web && npm run gen:api)   # regenerate src/api/schema.d.ts after changing the API
 ```
 
 Python follows the [Google Python Style Guide](https://google.github.io/styleguide/pyguide.html) (enforced by ruff) and TypeScript the [Google TypeScript Style Guide](https://google.github.io/styleguide/tsguide.html) (Prettier and ESLint). CI runs all of the above on every pull request.
