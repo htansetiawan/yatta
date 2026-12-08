@@ -25,7 +25,7 @@ from yatta.config import settings
 from yatta.engines.base import Engine
 
 ROOT = settings.gaussian_talker
-PY = settings.gt_python
+PY = settings.gaussian_talker_python
 DEEPSPEECH_PY = settings.deepspeech_python
 SPEECHFEAT_PY = settings.speechfeat_python
 OWN_FILES = {

@@ -18,7 +18,7 @@ from yatta.config import PACKAGE, settings
 ROOT = (
     settings.gaussian_talker
 )  # research repository: tool environments and scripts
-PY = settings.gt_python
+PY = settings.gaussian_talker_python
 TTS_PY = settings.mms_python
 KOKORO_PY = settings.kokoro_python
 KOKORO = Path(__file__).resolve().parents[1] / "scripts/kokoro_tts.py"

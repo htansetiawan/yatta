@@ -48,10 +48,7 @@ STUDIES = {
     "backyard3c": ("manifest_backyard_stock3.json", 3, True),
 }
 ROOT = Path(settings.data) / "study"
-MANIFEST = Path(
-    os.environ.get("YATTA_STUDY_MANIFEST")
-    or settings.gt("experiments/008-proposal-study/runs/rating/manifest.json")
-)
+MANIFEST = settings.study_manifest
 
 
 def now():
