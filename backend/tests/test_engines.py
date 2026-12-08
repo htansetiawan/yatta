@@ -1,7 +1,11 @@
+import hashlib
+import os
+import tempfile
 import unittest
+from pathlib import Path
 
 from yatta import engines, services
-from yatta.engines.base import Engine
+from yatta.engines.base import Engine, cache_key
 
 QUICK = {
     "id": "q",
@@ -122,6 +126,35 @@ class EngineRegistryTests(unittest.TestCase):
             services.RenderQueue(worker=True)  # what a service restart does
             states.append(queue.get("r-loop-0001")["state"])
         self.assertEqual(states, ["queued", "queued", "failed"])
+
+
+class CacheKeyTests(unittest.TestCase):
+    def test_key_follows_the_file_and_the_settings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "video.mp4"
+            source.write_bytes(b"frames")
+            key = cache_key(source, 30)
+            self.assertEqual(len(key), 16)
+            self.assertEqual(cache_key(source, 30), key)
+            self.assertNotEqual(cache_key(source, 0.5), key)
+            self.assertNotEqual(cache_key(source), key)
+            stat = source.stat()
+            os.utime(source, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10**9))
+            self.assertNotEqual(cache_key(source, 30), key)
+
+    def test_existing_cache_entries_keep_their_names(self):
+        # Clips, photos and slim track_params already on disk are named with
+        # these formulas; a new formula would rebuild them all.
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "track_params.pt"
+            source.write_bytes(b"tensor")
+            stat = source.stat()
+            base = f"{source}:{stat.st_size}:{stat.st_mtime_ns}"
+            for extra, text in ((), base), ((30,), f"{base}:30"):
+                self.assertEqual(
+                    cache_key(source, *extra),
+                    hashlib.sha1(text.encode()).hexdigest()[:16],
+                )
 
 
 if __name__ == "__main__":

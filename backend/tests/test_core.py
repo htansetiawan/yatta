@@ -1,18 +1,19 @@
+import itertools
 import json
 import struct
 import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-from yatta import core  # noqa: E402
+from yatta import core
+
+BACKEND = Path(__file__).resolve().parents[1]
 
 
 def write_npy(path, shape):
+    dims = ", ".join(map(str, shape)) + ("," if len(shape) == 1 else "")
     header = (
-        "{'descr': '<f4', 'fortran_order': False, 'shape': (%s), }"
-        % ", ".join(map(str, shape))
-        + ("," if len(shape) == 1 else "")
+        f"{{'descr': '<f4', 'fortran_order': False, 'shape': ({dims}), }}"
     ).encode("latin1")
     header += b" " * (63 - (len(header) + 10) % 64) + b"\n"
     path.write_bytes(
@@ -28,7 +29,9 @@ class StudioCoreTests(unittest.TestCase):
         self.assertEqual(core.pingpong_indices(1, 3), [0, 0, 0])
         self.assertEqual(core.pingpong_indices(5, 3), [0, 1, 2])
         steps = core.pingpong_indices(7, 100)
-        self.assertTrue(all(abs(a - b) == 1 for a, b in zip(steps, steps[1:])))
+        self.assertTrue(
+            all(abs(a - b) == 1 for a, b in itertools.pairwise(steps))
+        )
         with self.assertRaises(ValueError):
             core.pingpong_indices(0, 3)
 
@@ -63,12 +66,18 @@ class StudioCoreTests(unittest.TestCase):
 
     def test_slugify(self):
         self.assertEqual(
-            core.slugify("Henry's Studio — Take 2!"), "henry-s-studio-take-2"
+            core.slugify("Sam's Studio — Take 2!"), "sam-s-studio-take-2"
         )
         self.assertEqual(core.slugify("???", "video"), "video")
 
+    def test_is_safe_id(self):
+        for good in ("r-20261208-ab12", "voice_1", "a.b", "Quick-avatar"):
+            self.assertTrue(core.is_safe_id(good), good)
+        for bad in ("", ".", "..", ".hidden", "a/b", "/abs", "a\\b", "a..b"):
+            self.assertFalse(core.is_safe_id(bad), bad)
+
     def test_foreign_processes_excludes_this_project(self):
-        root = Path("/home/u/git/gaussian-talker")
+        root = Path("/srv/tools/gaussian-talker")
         processes = [
             (
                 1,
@@ -77,8 +86,8 @@ class StudioCoreTests(unittest.TestCase):
             ),
             (
                 2,
-                "/home/u/miniconda3/bin/python3 /home/u/git/maestro/train.py",
-                "/home/u/git/maestro",
+                "/opt/conda/bin/python3 /srv/projects/maestro/train.py",
+                "/srv/projects/maestro",
             ),
             (
                 3,
@@ -93,8 +102,10 @@ class StudioCoreTests(unittest.TestCase):
     def test_training_progress_reads_last_tqdm_update(self):
         log = (
             "Training progress:   0%|          | 0/7999 [00:00<?, ?it/s]\r"
-            "Training progress:  50%|#####     | 4000/7999 [05:00<05:00, 13.3it/s]\n"
-            "Training progress:  14%|#4        | 1420/10000 [30:45<3:06:04,  1.30s/it, Loss=0.06]\r"
+            "Training progress:  50%|#####     | 4000/7999"
+            " [05:00<05:00, 13.3it/s]\n"
+            "Training progress:  14%|#4        | 1420/10000"
+            " [30:45<3:06:04,  1.30s/it, Loss=0.06]\r"
         )
         self.assertEqual(
             core.training_progress(log),
@@ -117,20 +128,27 @@ class StudioCoreTests(unittest.TestCase):
         self.assertIsNone(core.training_progress("no progress yet"))
 
     def test_config_iterations(self):
-        text = "OptimizationParams = dict(\n    iterations=600,\n    coarse_iterations=300,\n)"
+        text = (
+            "OptimizationParams = dict(\n"
+            "    iterations=600,\n"
+            "    coarse_iterations=300,\n"
+            ")"
+        )
         self.assertEqual(core.config_iterations(text), (300, 600))
         self.assertEqual(core.config_iterations(""), (7999, 10000))
         self.assertEqual(
             core.config_iterations(
-                (
-                    ROOT / "backend/yatta/training/configs/deepspeech.py"
-                ).read_text()
+                (BACKEND / "yatta/training/configs/deepspeech.py").read_text()
             ),
             (7999, 10000),
         )
 
     def test_log_events(self):
-        text = "2026-10-20T14:09:08-07:00 prepare\nnoise line\n2026-10-20T14:48:10-07:00 GPU busy; waiting\n"
+        text = (
+            "2026-10-20T14:09:08-07:00 prepare\n"
+            "noise line\n"
+            "2026-10-20T14:48:10-07:00 GPU busy; waiting\n"
+        )
         self.assertEqual(
             core.log_events(text),
             [
@@ -273,7 +291,8 @@ class StudioCoreTests(unittest.TestCase):
 
     def test_split_at_pauses(self):
         self.assertEqual(core.split_at_pauses([], 10.0), [(0.0, 10.0)])
-        # 30 s needs 3 pieces of ~10 s: cut at the pauses nearest 10 s and then 20 s
+        # 30 s needs 3 pieces of ~10 s: cut at the pauses nearest 10 s and
+        # then 20 s.
         self.assertEqual(
             core.split_at_pauses(
                 [(3.0, 3.4), (9.0, 9.6), (13.0, 13.4), (20.0, 20.6)], 30.0
@@ -303,7 +322,8 @@ class StudioCoreTests(unittest.TestCase):
             [7.1, 14.0, "we talk."],
             [14.4, 20.0, "Bye."],
         ]
-        # 20 s needs two pieces of at most 13 s; the only gap that keeps both at least 5.2 s long is 7.0-7.1
+        # 20 s needs two pieces of at most 13 s; the only gap that keeps
+        # both at least 5.2 s long is 7.0-7.1.
         self.assertEqual(
             core.split_words(words, 20.0),
             [
@@ -334,8 +354,14 @@ class StudioCoreTests(unittest.TestCase):
         self.assertEqual(core.generation_size(1920, 1080), (832, 480))
 
     def test_script_pieces_keep_the_scripts_spelling(self):
-        script = "Glance is now tested against Point Cloud and G3DGS scenarios. This is the update."
-        heard = ["glance", "is", "now", "tested", "against", "point", "cloud", "and", "g3d", ".js", "scenarios", "this", "is", "the", "update"]
+        script = (
+            "Glance is now tested against Point Cloud and G3DGS scenarios."
+            " This is the update."
+        )
+        heard = [
+            *("glance", "is", "now", "tested", "against", "point", "cloud"),
+            *("and", "g3d", ".js", "scenarios", "this", "is", "the", "update"),
+        ]
         self.assertEqual(
             core.script_pieces(script, heard, [11]),
             [
@@ -349,7 +375,9 @@ class StudioCoreTests(unittest.TestCase):
         )
         self.assertEqual(
             core.parse_silences(
-                "silence_start: 1.25\nsilence_end: 1.5 | silence_duration: 0.25\n"
+                "silence_start: 1.25\n"
+                "silence_end: 1.5 | silence_duration: 0.25\n"
+                "silence_start: 9.5\n"  # still silent when the input ends
             ),
             [(1.25, 1.5)],
         )
