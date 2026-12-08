@@ -27,6 +27,11 @@ VIEWPORTS = {
 PAGES = ("avatars", "voices", "train", "library")
 
 
+def assert_fits(page, viewport, what):
+    width = page.evaluate("document.documentElement.scrollWidth")
+    assert width <= viewport["width"] + 1, f"{what} overflows: {width}px"
+
+
 def check(browser, name, viewport):
     page = browser.new_page(viewport=viewport)
     errors = []
@@ -52,15 +57,13 @@ def check(browser, name, viewport):
     page.locator("textarea").fill("Hello from the Yatta browser test.")
     page.wait_for_timeout(300)
     page.screenshot(path=str(OUT / f"{name}-create.png"), full_page=True)
+    assert_fits(page, viewport, f"{name} /create")
 
     for route in PAGES:
         page.goto(f"{URL}/{route}", wait_until="networkidle")
         page.wait_for_timeout(500)
         page.screenshot(path=str(OUT / f"{name}-{route}.png"), full_page=True)
-        width = page.evaluate("document.documentElement.scrollWidth")
-        assert width <= viewport["width"] + 1, (
-            f"{name} /{route} overflows: {width}px"
-        )
+        assert_fits(page, viewport, f"{name} /{route}")
     assert not errors, errors
     page.close()
 
