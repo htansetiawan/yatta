@@ -22,7 +22,9 @@ class ApiTests(unittest.TestCase):
     def setUpClass(cls):
         settings.data.mkdir(parents=True, exist_ok=True)
         settings.web_dist.mkdir(parents=True, exist_ok=True)
-        (settings.web_dist / "index.html").write_text("<title>Yatta</title>")
+        (settings.web_dist / "index.html").write_text(
+            '<title>Yatta</title><link rel="canonical" href="{{ORIGIN}}/">'
+        )
         auth.save_password(KEY)
         api.state.update(
             renders=services.RenderQueue(worker=False),
@@ -39,6 +41,13 @@ class ApiTests(unittest.TestCase):
             200,
         )
         return c
+
+    def test_web_app_links_name_the_canonical_host(self):
+        for path in ("/", "/create", "/index.html"):
+            page = client().get(path)
+            self.assertEqual(page.status_code, 200, path)
+            self.assertIn(f'href="https://{HOST}/"', page.text, path)
+            self.assertNotIn("{{ORIGIN}}", page.text, path)
 
     def test_unknown_host_is_refused_and_alias_redirects(self):
         c = client()
