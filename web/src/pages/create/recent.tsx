@@ -6,7 +6,10 @@ import {fmtSeconds, icons, SectionLabel, useToast} from '../../components/ui';
 
 const RECENT_COUNT = 6;
 
-/** The finished render in focus, with its player, download and share. */
+/**
+ * The finished render in focus, with its player, download and share. Examples
+ * (`locked`) can't be shared by a guest, so they have no Share button.
+ */
 export function FocusedRender({
   job,
   onShare,
@@ -34,9 +37,11 @@ export function FocusedRender({
           <a className="btn sm" href={job.video_url ?? ''} download>
             {icons.download}Download
           </a>
-          <button className="btn sm" onClick={onShare}>
-            {icons.share}Share
-          </button>
+          {!job.locked && (
+            <button className="btn sm" onClick={onShare}>
+              {icons.share}Share
+            </button>
+          )}
         </div>
       </div>
     </div>

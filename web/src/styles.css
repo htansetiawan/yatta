@@ -48,6 +48,7 @@ p { margin: 0; }
 .strong { font-weight: 500; }
 .error-text { color: var(--shu-ink); }
 .ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clamp-2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .mt-4 { margin-top: 4px; }
 .mt-8 { margin-top: 8px; }
 .row { display: flex; gap: 12px; align-items: center; }

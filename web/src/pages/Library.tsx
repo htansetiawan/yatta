@@ -162,7 +162,9 @@ function RenderTile({
         {badge}
       </div>
       <div className="body">
-        <h2 className="ellipsis">{j.title}</h2>
+        <h2 className="clamp-2" title={j.title}>
+          {j.title}
+        </h2>
         <p className="small muted">
           {j.avatar_name} · {jobEngine(j)}
           <br />

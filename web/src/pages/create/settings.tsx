@@ -212,6 +212,12 @@ export function VoiceSection({
     const ready = (voices?.[provider] ?? []).filter(isReady);
     onChange({provider, voice: ready[0]?.id ?? ''});
   };
+  // A source with no voices (ElevenLabs without a key, or one the server
+  // doesn't offer this user) gets no tab. Cloning is always offered.
+  const offered = PROVIDERS.filter(
+    p =>
+      p === 'clone' || p === draft.provider || (voices?.[p]?.length ?? 0) > 0,
+  );
   const choices: Choice[] = (voices?.[draft.provider] ?? []).map(v => ({
     id: v.id,
     disabled: !isReady(v),
@@ -246,7 +252,7 @@ export function VoiceSection({
     <section>
       <SectionLabel label="Voice" kanji="声" />
       <div className="seg">
-        {PROVIDERS.map(p => (
+        {offered.map(p => (
           <button
             key={p}
             className={draft.provider === p ? 'active' : ''}
