@@ -1,4 +1,7 @@
-"""Request and response models of the public API (/api/v1). They define the OpenAPI schema the web client is typed from."""
+"""Request and response models of the public API (/api/v1).
+
+They define the OpenAPI schema the web client is typed from.
+"""
 
 from typing import Literal
 
@@ -8,21 +11,29 @@ Engine = str  # an id from GET /api/v1/engines
 
 
 class Model(BaseModel):
+    """Base of the response models: undeclared fields are passed through."""
+
     model_config = ConfigDict(extra="allow")
 
 
 class Ok(Model):
+    """A reply that only confirms the request succeeded."""
+
     ok: bool = True
 
 
-# ---- session ---------------------------------------------------------------------------------------
+# ---- session ----------------------------------------------------------------
 
 
 class SessionCreate(BaseModel):
+    """A sign-in request."""
+
     key: str = Field(description="Access key")
 
 
 class Session(Model):
+    """This browser's session."""
+
     signed_in: bool
     role: Literal["owner", "guest"] | None = Field(
         None, description="guest: a reviewer's curated view"
@@ -32,10 +43,12 @@ class Session(Model):
     )
 
 
-# ---- system ----------------------------------------------------------------------------------------
+# ---- system -----------------------------------------------------------------
 
 
 class GpuProcess(Model):
+    """A process using the GPU; memory in MiB."""
+
     pid: int
     memory: int
     own: bool
@@ -43,6 +56,8 @@ class GpuProcess(Model):
 
 
 class Gpu(Model):
+    """The GPU's load and the processes using it."""
+
     available: bool
     name: str | None = None
     utilization: int | None = None
@@ -53,6 +68,8 @@ class Gpu(Model):
 
 
 class Status(Model):
+    """Server status: GPU, disk space, voices, engines, queue and training."""
+
     gpu: Gpu
     disk_free_gb: float
     elevenlabs: bool
@@ -64,10 +81,12 @@ class Status(Model):
     poll_minutes: int
 
 
-# ---- engines and avatars ---------------------------------------------------------------------------
+# ---- engines and avatars ----------------------------------------------------
 
 
 class EngineInfo(Model):
+    """A video engine and what it needs from an avatar."""
+
     id: str
     name: str = Field(description="Picker title, e.g. Realistic")
     model: str = Field(
@@ -89,6 +108,8 @@ class EngineInfo(Model):
 
 
 class Variant(Model):
+    """One speech-feature variant of an avatar, with its preview video."""
+
     feature: str
     label: str
     note: str
@@ -98,6 +119,8 @@ class Variant(Model):
 
 
 class Avatar(Model):
+    """An avatar, the engines that can render it and its variants."""
+
     id: str
     name: str
     edition: str | None = ""
@@ -110,12 +133,16 @@ class Avatar(Model):
 
 
 class QuickCreate(BaseModel):
+    """A request to make a Quick avatar from an uploaded video."""
+
     name: str = "Quick avatar"
     upload: str
     consent: bool
 
 
 class Quick(Model):
+    """A Quick avatar and how far its preparation has got."""
+
     id: str
     name: str
     state: Literal["preparing", "ready", "failed"]
@@ -124,10 +151,12 @@ class Quick(Model):
     seconds: float | None = None
 
 
-# ---- voices ----------------------------------------------------------------------------------------
+# ---- voices -----------------------------------------------------------------
 
 
 class Voice(Model):
+    """A stock voice from the catalogue, or a cloned voice."""
+
     id: str
     name: str
     gender: str | None = ""
@@ -142,6 +171,8 @@ class Voice(Model):
 
 
 class VoiceCatalogue(Model):
+    """The voices this session may use, by provider."""
+
     elevenlabs: list[Voice]
     kokoro: list[Voice] = []
     mms: list[Voice]
@@ -150,15 +181,21 @@ class VoiceCatalogue(Model):
 
 
 class VoiceSampleRequest(BaseModel):
+    """A request for a short sample of a stock voice."""
+
     provider: Literal["elevenlabs", "kokoro", "mms"]
     id: str
 
 
 class Url(Model):
+    """A link to a media file."""
+
     url: str
 
 
 class CloneCreate(BaseModel):
+    """A request to clone a voice from an uploaded recording."""
+
     name: str = "My voice"
     upload: str
     consent: bool
@@ -166,25 +203,33 @@ class CloneCreate(BaseModel):
     text: str | None = None
 
 
-# ---- uploads ---------------------------------------------------------------------------------------
+# ---- uploads ----------------------------------------------------------------
 
 
 class UploadStart(BaseModel):
+    """A request to begin a chunked upload of ``size`` bytes."""
+
     kind: Literal["video", "audio", "background"]
     name: str = "file"
     size: int
 
 
 class UploadTicket(Model):
+    """A started upload and the largest chunk the server accepts, in bytes."""
+
     id: str
     chunk_limit: int
 
 
 class UploadProgress(Model):
+    """The number of bytes of an upload stored so far."""
+
     received: int
 
 
 class Upload(Model):
+    """A finished upload."""
+
     id: str
     kind: str
     name: str
@@ -195,26 +240,34 @@ class Upload(Model):
 
 
 class Background(Model):
+    """An uploaded background image."""
+
     id: str
     name: str
     url: str
 
 
-# ---- renders ---------------------------------------------------------------------------------------
+# ---- renders ----------------------------------------------------------------
 
 
 class VoiceChoice(BaseModel):
+    """The voice a render speaks with, or ``upload`` for recorded audio."""
+
     provider: Literal["elevenlabs", "kokoro", "mms", "clone", "upload"]
     id: str | None = None
 
 
 class BackgroundChoice(BaseModel):
+    """What goes behind the avatar: the original, a colour or an image."""
+
     type: Literal["original", "color", "image"] = "original"
     value: str | None = None
     upload: str | None = None
 
 
 class RenderCreate(BaseModel):
+    """A request to render a video."""
+
     avatar: str
     feature: str | None = Field(
         None, description="Speech model, for engines with speech_models"
@@ -228,6 +281,8 @@ class RenderCreate(BaseModel):
 
 
 class Render(Model):
+    """A render job and, once it is done, its video."""
+
     id: str
     created: str
     updated: str
@@ -264,30 +319,40 @@ class Render(Model):
 
 
 class PublishRequest(BaseModel):
+    """A request to share a render, optionally under a new title."""
+
     title: str | None = None
 
 
-# ---- training --------------------------------------------------------------------------------------
+# ---- training ---------------------------------------------------------------
 
 
 class TrainingCreate(BaseModel):
+    """A request to train a 3D avatar from uploaded videos."""
+
     name: str = "My avatar"
     uploads: list[str]
     consent: bool
 
 
 class Crop(BaseModel):
+    """A square crop of a video, in pixels of the upright frame."""
+
     x: int
     y: int
     size: int
 
 
 class TrainingApprove(BaseModel):
+    """Reviewed crops, one per video, and the speech models to train."""
+
     crops: list[Crop]
     features: list[str]
 
 
 class Training(Model):
+    """A trained or training avatar and its progress."""
+
     id: str
     name: str
     state: Literal["framing", "review", "training", "ready", "failed"]

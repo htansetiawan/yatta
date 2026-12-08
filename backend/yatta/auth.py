@@ -1,19 +1,25 @@
 """Access keys and session cookies (standard library only).
 
-Opening https://<host>/?key=<key> once, or typing the key on the sign-in page, gives that browser a signed
-session cookie valid for 30 days. There are two keys:
+Opening https://<host>/?key=<key> once, or typing the key on the sign-in page,
+gives that browser a signed session cookie valid for 30 days. There are two
+keys:
 
 * the owner key, which sees and can change everything, and
-* an optional guest key for reviewers, who see the curated slice described in ``yatta.showcase``.
+* an optional guest key for reviewers, who see the curated slice described in
+  ``yatta.showcase``.
 
-    python -m yatta.auth                    # new random owner key (signs every browser out)
+    python -m yatta.auth                    # new random owner key
     python -m yatta.auth --key XYZ          # use your own owner key
-    python -m yatta.auth --guest            # new random guest key (owner sessions stay signed in)
+    python -m yatta.auth --guest            # new random guest key
     python -m yatta.auth --guest --key XYZ  # use your own guest key
-    python -m yatta.auth --no-guest         # remove the guest key and sign every guest out
+    python -m yatta.auth --no-guest         # remove the guest key
 
-Key hashes (scrypt) and the session-signing secret live in ``settings.auth_file`` (default
-~/.config/yatta/auth.json, mode 600), outside the repository.
+A new owner key signs every browser out and removes the guest key. A new guest
+key, or --no-guest, signs every guest out; owner sessions stay signed in.
+
+Key hashes (scrypt) and the session-signing secret live in
+``settings.auth_file`` (default ~/.config/yatta/auth.json, mode 600), outside
+the repository.
 """
 
 import argparse
@@ -36,13 +42,18 @@ SCRYPT = {"n": 2**14, "r": 8, "p": 1, "dklen": 32}
 OWNER, GUEST = "owner", "guest"
 
 
-def hash_password(password, salt=None):
+def hash_password(password: str, salt: bytes | None = None) -> dict:
+    """Hashes a key with scrypt; returns hex ``{"salt": ..., "hash": ...}``.
+
+    The salt is random unless ``salt`` is given.
+    """
     salt = salt or secrets.token_bytes(16)
     digest = hashlib.scrypt(password.encode(), salt=salt, **SCRYPT)
     return {"salt": salt.hex(), "hash": digest.hex()}
 
 
-def verify_password(password, record):
+def verify_password(password: str, record: dict) -> bool:
+    """Tells whether ``password`` matches a record from ``hash_password``."""
     digest = hashlib.scrypt(
         password.encode(), salt=bytes.fromhex(record["salt"]), **SCRYPT
     )
@@ -50,12 +61,17 @@ def verify_password(password, record):
 
 
 def make_token(
-    secret, now=None, lifetime=SESSION_SECONDS, role=OWNER, scope=""
-):
-    """Sign a session that expires after ``lifetime`` seconds.
+    secret: str,
+    now: float | None = None,
+    lifetime: int = SESSION_SECONDS,
+    role: str = OWNER,
+    scope: str = "",
+) -> str:
+    """Signs a session that expires after ``lifetime`` seconds.
 
-    Owner tokens are ``<expires>.<signature>``. Guest tokens are ``<expires>.guest.<signature>`` and also sign
-    ``scope`` (the guest key's salt), so replacing or removing the guest key ends every guest session.
+    Owner tokens are ``<expires>.<signature>``. Guest tokens are
+    ``<expires>.guest.<signature>`` and also sign ``scope`` (the guest key's
+    salt), so replacing or removing the guest key ends every guest session.
     """
     expires = int((now or time.time()) + lifetime)
     head = str(expires) if role == OWNER else f"{expires}.{role}"
@@ -66,8 +82,18 @@ def make_token(
     return f"{head}.{base64.urlsafe_b64encode(signature).decode().rstrip('=')}"
 
 
-def verify_token(secret, token, now=None, guest_scope=None):
-    """Return the token's role (``OWNER`` or ``GUEST``) if it is genuine and unexpired, else None."""
+def verify_token(
+    secret: str,
+    token: str,
+    now: float | None = None,
+    guest_scope: str | None = None,
+) -> str | None:
+    """Returns the role of a genuine, unexpired token, else None.
+
+    The role is ``OWNER`` or ``GUEST``; guest tokens are valid only while
+    ``guest_scope`` (the guest key's salt) matches the one they were signed
+    with.
+    """
     try:
         expires, rest = token.split(".", 1)
         role, _, _ = rest.rpartition(".")
@@ -89,12 +115,13 @@ def verify_token(secret, token, now=None, guest_scope=None):
     return None
 
 
-def guest_scope(config):
+def guest_scope(config: dict) -> str | None:
+    """Returns the guest key's salt, which guest tokens sign, or None."""
     return (config.get("guest") or {}).get("salt")
 
 
-def role_for_key(key, config):
-    """Which role a typed key unlocks: ``OWNER``, ``GUEST`` or None."""
+def role_for_key(key: str, config: dict) -> str | None:
+    """Returns the role a typed key unlocks: ``OWNER``, ``GUEST`` or None."""
     if verify_password(key, config["password"]):
         return OWNER
     if config.get("guest") and verify_password(key, config["guest"]):
@@ -102,14 +129,19 @@ def role_for_key(key, config):
     return None
 
 
-def client_id(request):
+def client_id(request) -> str:
+    """Returns the client's IP address, which failed logins are counted by.
+
+    Behind the Cloudflare tunnel every request comes from 127.0.0.1, so
+    Cloudflare's ``CF-Connecting-IP`` header comes first.
+    """
     return request.headers.get("cf-connecting-ip") or (
         request.client.host if request.client else "?"
     )
 
 
-def session_role(request):
-    """The signed-in role of this request's session cookie, or None."""
+def session_role(request) -> str | None:
+    """Returns the role of this request's session cookie, or None."""
     config = load()
     token = request.cookies.get(COOKIE)
     if not (config and token):
@@ -120,7 +152,7 @@ def session_role(request):
 
 
 def is_https(request) -> bool:
-    """Whether the browser reached us over HTTPS, directly or via a proxy.
+    """Tells whether the browser reached us over HTTPS, directly or via a proxy.
 
     Behind a Cloudflare tunnel or another reverse proxy the server itself sees
     plain HTTP, so the proxy's headers decide.
@@ -133,7 +165,7 @@ def is_https(request) -> bool:
     )
 
 
-def set_session(response, request, config, role=OWNER):
+def set_session(response, request, config: dict, role: str = OWNER) -> None:
     """Sets the signed session cookie for ``role`` on ``response``.
 
     The cookie is marked Secure whenever the browser used HTTPS, so it still
@@ -154,7 +186,8 @@ def set_session(response, request, config, role=OWNER):
     )
 
 
-def load(path=None):
+def load(path=None) -> dict | None:
+    """Reads the key file; None if it is missing or unreadable."""
     path = path or AUTH_FILE
     try:
         return json.loads(Path(path).read_text())
@@ -171,16 +204,25 @@ def _write(config, path):
     os.replace(tmp, path)
 
 
-def save_password(password, path=None):
-    """Store a new owner key and a fresh secret, which signs every browser out and drops the guest key."""
+def save_password(password: str, path=None) -> None:
+    """Stores a new owner key and a fresh signing secret.
+
+    This signs every browser out and drops the guest key.
+    """
     _write(
         {"password": hash_password(password), "secret": secrets.token_hex(32)},
         path,
     )
 
 
-def save_guest_key(password, path=None):
-    """Set the guest key, or remove it when ``password`` is None. Owner sessions are kept."""
+def save_guest_key(password: str | None, path=None) -> None:
+    """Sets the guest key, or removes it when ``password`` is None.
+
+    Guest sessions end; owner sessions are kept.
+
+    Raises:
+        ValueError: There is no owner key yet.
+    """
     config = load(path)
     if not config:
         raise ValueError("set the owner key first: python -m yatta.auth")
@@ -191,12 +233,14 @@ def save_guest_key(password, path=None):
 
 
 class Throttle:
-    """At most ``limit`` failed logins per client in ``window`` seconds."""
+    """Counts failed logins per client to slow down key guessing."""
 
     def __init__(self, limit=10, window=900):
+        """Blocks a client after ``limit`` failures in ``window`` seconds."""
         self.limit, self.window, self.failures = limit, window, {}
 
-    def blocked(self, client, now=None):
+    def blocked(self, client: str, now: float | None = None) -> bool:
+        """Tells whether ``client`` has used up its attempts for now."""
         now = now or time.time()
         recent = [
             t for t in self.failures.get(client, []) if now - t < self.window
@@ -204,11 +248,13 @@ class Throttle:
         self.failures[client] = recent
         return len(recent) >= self.limit
 
-    def fail(self, client, now=None):
+    def fail(self, client: str, now: float | None = None) -> None:
+        """Records a failed login by ``client``."""
         self.failures.setdefault(client, []).append(now or time.time())
 
 
-def main():
+def main() -> None:
+    """Sets or removes a key from the command line; see the module docstring."""
     parser = argparse.ArgumentParser(
         description="Create or set the Yatta access keys."
     )
@@ -244,8 +290,11 @@ def main():
     else:
         save_password(key)
         note = "every browser is signed out"
+    who = "Guest" if args.guest else "Owner"
     print(
-        f"{'Guest' if args.guest else 'Owner'} key: {key}\nLink: https://{args.host}/?key={key}\n(saved to {AUTH_FILE}; {note})"
+        f"{who} key: {key}\n"
+        f"Link: https://{args.host}/?key={key}\n"
+        f"(saved to {AUTH_FILE}; {note})"
     )
 
 

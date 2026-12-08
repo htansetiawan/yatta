@@ -1,20 +1,29 @@
 #!/usr/bin/env bash
-# Yatta: build an avatar from <avatar-dir>/sources.json and train one GaussianTalker model per speech feature
-# listed in <avatar-dir>/avatar.json ("features"), skipping completed steps on rerun. Yatta launches it as the
-# systemd user unit yatta-train-<id>; progress is read from <avatar-dir>/pipeline.log.
-# Markers: runs/<feature>/done per trained variant, <avatar-dir>/done when all finish, <avatar-dir>/failed on error.
-# Needs GAUSSIAN_TALKER_ROOT (research repository with the environments and scripts) and YATTA_PYTHON + PYTHONPATH
-# (to query Yatta's GPU gate); Yatta sets all three.
+# Yatta: build an avatar from <avatar-dir>/sources.json and train one
+# GaussianTalker model per speech feature listed in <avatar-dir>/avatar.json
+# ("features"), skipping completed steps on rerun. Yatta launches it as the
+# systemd user unit yatta-train-<id>; progress is read from
+# <avatar-dir>/pipeline.log.
+# Markers: runs/<feature>/done per trained variant, <avatar-dir>/done when all
+# finish, <avatar-dir>/failed on error.
+# Needs GAUSSIAN_TALKER_ROOT (the GaussianTalker checkout and its scripts) and
+# YATTA_PYTHON + PYTHONPATH (to query Yatta's GPU gate); Yatta sets all three.
+# GAUSSIAN_TALKER_PYTHON, DEEPSPEECH_PYTHON and SPEECHFEAT_PYTHON override the
+# interpreters, which default to the environments inside the checkout.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="${GAUSSIAN_TALKER_ROOT:?set GAUSSIAN_TALKER_ROOT}"; cd "$ROOT"
 A="$(readlink -f "${1:?avatar dir}")"; H=$A/data/identity
-PY=$ROOT/.venv/bin/python; DS=$ROOT/.local/envs/deepspeech/bin/python; SF=$ROOT/.local/envs/speechfeat/bin/python
+PY="${GAUSSIAN_TALKER_PYTHON:-$ROOT/.venv/bin/python}"
+DS="${DEEPSPEECH_PYTHON:-$ROOT/.local/envs/deepspeech/bin/python}"
+SF="${SPEECHFEAT_PYTHON:-$ROOT/.local/envs/speechfeat/bin/python}"
 SPY="${YATTA_PYTHON:-python3}"; POLL="${YATTA_GPU_POLL:-1800}"; MIN_FREE_GB="${YATTA_MIN_FREE_GB:-15}"
 CONFIGS="${YATTA_TRAINING_CONFIGS:-$HERE/configs}"  # a directory of <feature>.py configs; tests point it at short runs
 log() { echo "$(date -Is) $*"; }
 fail() { log "FAILED: $*"; echo "$*" > $A/failed; exit 1; }
-gpu_wait() {  # other projects' GPU jobs block; this project's own renders do not (Henry, 2026-10-20: never share)
+# Waits while another project has a job on the GPU: training never shares it.
+# Yatta's own renders do not block.
+gpu_wait() {
   # Idle must hold across two checks 2 min apart: some projects run back-to-back short processes, and a long
   # training started in a gap between them would then compete with the next one for hours.
   local busy

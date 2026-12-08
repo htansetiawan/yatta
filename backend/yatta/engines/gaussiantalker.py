@@ -1,33 +1,36 @@
-"""Fast: a GaussianTalker 3D avatar trained on the person, re-animated from speech features.
+"""Fast: a GaussianTalker 3D avatar trained on the person, driven by speech.
 
-Every render works in its own job directory. The avatar's dataset and model are linked, never
-written: the job's ``data/`` mirrors the identity directory with symlinks, but has its own
-``bc.jpg`` (background), its own ``transforms_val.json`` (validation head poses looped
-back and forth to the speech length) and the speech files; the job's ``model/`` links the
-trained point cloud, so upstream's render outputs land in the job directory.
+Every render works in its own job folder. The avatar's dataset and model are
+linked, never written: the job's ``data/`` mirrors the identity folder with
+symlinks, but has its own ``bc.jpg`` (background), its own
+``transforms_val.json`` (validation head poses looped back and forth to the
+speech length) and the speech files; the job's ``model/`` links the trained
+point cloud, so upstream's render outputs land in the job folder.
 
-Two slim stand-ins make loading fast without changing the frames. ``track_params.pt`` is a
-cached copy whose per-frame mesh vertices are replaced by their average (all the reader uses them
-for); cameras need only ``euler`` and ``trans``, but upstream loads the whole file (3.6–5.6 GB)
-six times per render. ``transforms_train.json`` keeps two
-training frames; training cameras only feed the camera extent and timeline, which are used when
-initializing a new point cloud, never when rendering a trained one.
+Two slim stand-ins make loading fast without changing the frames.
+``track_params.pt`` is a cached copy whose per-frame mesh vertices are
+replaced by their average (all the reader uses them for); cameras need only
+``euler`` and ``trans``, but upstream loads the whole file (3.6-5.6 GB) six
+times per render. ``transforms_train.json`` keeps two training frames;
+training cameras only feed the camera extent and timeline, which are used
+when initializing a new point cloud, never when rendering a trained one.
 """
 
-import hashlib
 import json
 import os
 import shutil
 from pathlib import Path
+from typing import Any
 
 from yatta import core, steps
 from yatta.config import settings
-from yatta.engines.base import Engine
+from yatta.engines.base import Engine, RenderJob, cache_key
 
-ROOT = settings.gaussian_talker
-PY = settings.gaussian_talker_python
-DEEPSPEECH_PY = settings.deepspeech_python
-SPEECHFEAT_PY = settings.speechfeat_python
+GT_ROOT = settings.gaussian_talker
+GT_PYTHON = settings.gaussian_talker_python
+DEEPSPEECH_PYTHON = settings.deepspeech_python
+SPEECHFEAT_PYTHON = settings.speechfeat_python
+# Files the job writes itself instead of linking from the identity folder.
 OWN_FILES = {
     "bc.jpg",
     "transforms_val.json",
@@ -37,9 +40,19 @@ OWN_FILES = {
     "speech.npy",
 }
 SLIM = core.DATA / "cache" / "slim"
+# Averages the per-frame mesh vertices; run with GaussianTalker's Python
+# because the file is a torch pickle.
+_SLIM_SCRIPT = (
+    "import sys, torch; "
+    "d = torch.load(sys.argv[1], weights_only=False); "
+    "d['vertices'] = d['vertices'].mean(dim=0, keepdim=True); "
+    "torch.save(d, sys.argv[2])"
+)
 
 
 class GaussianTalker(Engine):
+    """Renders a trained GaussianTalker avatar."""
+
     id = "gaussiantalker"
     name = "Fast"
     model = "GaussianTalker"
@@ -52,13 +65,16 @@ class GaussianTalker(Engine):
     seconds_per_second = 0.5
     licence = "Research only"
 
-    def available(self):
-        return PY.is_file()
+    def available(self) -> bool:
+        """Tells whether GaussianTalker's environment is installed."""
+        return GT_PYTHON.is_file()
 
-    def speed(self):
+    def speed(self) -> str:
+        """Returns the picker's speed line."""
         return "~20 s per video"
 
-    def prepare(self, job):
+    def prepare(self, job: RenderJob) -> None:
+        """Extracts speech features and builds the job's dataset."""
         job.status("features", "Reading the speech")
         data = job.dir / "data"
         frames = extract_features(
@@ -73,24 +89,40 @@ class GaussianTalker(Engine):
         )
         job.frames = frames
 
-    def render(self, job):
+    def render(self, job: RenderJob) -> Path:
+        """Renders the frames ``prepare`` counted; returns the MOV."""
         job.status(
             "rendering", f"Rendering {job.frames} frames", frames=job.frames
         )
         return render(job.dir, job.variant, job.log)
 
-    def cleanup(self, job, output):
+    def cleanup(self, job: RenderJob, output: Path) -> None:
+        """Removes upstream's render outputs from the job folder."""
         shutil.rmtree(
             job.dir / "render" / "model" / "custom", ignore_errors=True
         )
 
 
-def extract_features(feature, wav, out_npy, log):
+def extract_features(feature: str, wav: Path, out_npy: Path, log: Path) -> int:
+    """Extracts a speech feature from a WAV file into a .npy array.
+
+    Args:
+        feature: A key of ``core.FEATURES`` with channels.
+        wav: The speech.
+        out_npy: Where to write the features.
+        log: The job's log.
+
+    Returns:
+        The number of video frames the features cover.
+
+    Raises:
+        StepError: The feature is unknown, or the array has the wrong shape.
+    """
     if feature == "deepspeech":
         steps.run(
             [
-                DEEPSPEECH_PY,
-                ROOT / "scripts/extract_deepspeech.py",
+                DEEPSPEECH_PYTHON,
+                GT_ROOT / "scripts/extract_deepspeech.py",
                 "--wav",
                 wav,
                 "--output",
@@ -101,8 +133,8 @@ def extract_features(feature, wav, out_npy, log):
     elif feature in core.FEATURES and core.FEATURES[feature][1]:
         steps.run(
             [
-                SPEECHFEAT_PY,
-                ROOT / "scripts/extract_speech_features.py",
+                SPEECHFEAT_PYTHON,
+                GT_ROOT / "scripts/extract_speech_features.py",
                 "--model",
                 feature,
                 "--wav",
@@ -123,8 +155,22 @@ def extract_features(feature, wav, out_npy, log):
     return shape[0]
 
 
-def make_background(spec, reference_bc, out_jpg, log):
-    """Spec = {"type": "original"} | {"type": "color", "value": "#rrggbb"} | {"type": "image", "path": ...}."""
+def make_background(
+    spec: dict[str, Any], reference_bc: Path, out_jpg: Path, log: Path
+) -> None:
+    """Writes the job's background at the size of the avatar's own.
+
+    Args:
+        spec: ``{"type": "original"}``, ``{"type": "color", "value":
+            "#rrggbb"}`` or ``{"type": "image", "path": ...}``; an image is
+            scaled to cover the frame and cropped.
+        reference_bc: The avatar's background, which sets the size.
+        out_jpg: Where to write the background.
+        log: The job's log.
+
+    Raises:
+        StepError: The type or the colour is not valid.
+    """
     width, height = steps.image_size(reference_bc)
     kind = spec.get("type", "original")
     if kind == "original":
@@ -169,37 +215,38 @@ def make_background(spec, reference_bc, out_jpg, log):
         raise steps.StepError(f"unknown background type {kind}")
 
 
-def slim_track_params(identity, log):
-    """Cached copy of the identity's track_params.pt without per-frame mesh vertices."""
+def slim_track_params(identity: str | Path, log: Path) -> Path:
+    """Returns a cached copy of track_params.pt with one averaged mesh.
+
+    The reader averages ``vertices`` over all frames for an initial point
+    cloud, which a trained model never uses, so a single frame holding that
+    average gives it the same mean from a small fraction of the data.
+    """
     source = (Path(identity) / "track_params.pt").resolve()
-    stat = source.stat()
-    key = hashlib.sha1(
-        f"{source}:{stat.st_size}:{stat.st_mtime_ns}".encode()
-    ).hexdigest()[:16]
-    out = SLIM / key / "track_params.pt"
+    out = SLIM / cache_key(source) / "track_params.pt"
     if not out.is_file():
         out.parent.mkdir(parents=True, exist_ok=True)
         tmp = out.with_suffix(".tmp")
-        # The reader averages "vertices" over frames for an initial point cloud (unused when rendering a trained
-        # model), so keep that average as a single frame: the reader gets the same mean from 1/8619 of the data.
-        steps.run(
-            [
-                PY,
-                "-c",
-                "import sys, torch; d = torch.load(sys.argv[1], weights_only=False); "
-                "d['vertices'] = d['vertices'].mean(dim=0, keepdim=True); torch.save(d, sys.argv[2])",
-                source,
-                tmp,
-            ],
-            log,
-        )
+        steps.run([GT_PYTHON, "-c", _SLIM_SCRIPT, source, tmp], log)
         os.replace(tmp, out)
         (out.parent / "source.txt").write_text(f"{source}\n")
     return out
 
 
-def make_dataset(identity, job_data, frames, log):
-    """Mirror ``identity`` into ``job_data`` with symlinks; write the looped validation poses and slim stand-ins."""
+def make_dataset(
+    identity: str | Path, job_data: Path, frames: int, log: Path
+) -> None:
+    """Builds the job's dataset from the avatar's identity folder.
+
+    Everything is a symlink except the looped validation poses, the slim
+    training frames and the slim track_params.pt.
+
+    Args:
+        identity: The avatar's identity folder.
+        job_data: The job's ``data/`` folder.
+        frames: Length of the speech in video frames.
+        log: The job's log.
+    """
     identity = Path(identity)
     job_data.mkdir(parents=True, exist_ok=True)
     for entry in identity.iterdir():
@@ -217,8 +264,12 @@ def make_dataset(identity, job_data, frames, log):
     (job_data / "track_params.pt").symlink_to(slim_track_params(identity, log))
 
 
-def make_model(trained_model, job_model):
-    """Link the trained model's config and final point cloud; outputs then go under ``job_model``."""
+def make_model(trained_model: str | Path, job_model: Path) -> None:
+    """Links a trained model's config and point clouds into the job.
+
+    Upstream writes renders inside the model folder, so they then land under
+    ``job_model`` and the trained model stays untouched.
+    """
     trained_model = Path(trained_model)
     job_model.mkdir(parents=True, exist_ok=True)
     for name in ("cfg_args", "point_cloud"):
@@ -227,15 +278,27 @@ def make_model(trained_model, job_model):
             link.symlink_to((trained_model / name).resolve())
 
 
-def render(job_dir, variant, log):
-    """Render ``job_dir/data`` (speech basename ``speech``) with the variant's model; returns the MOV path."""
+def render(job_dir: Path, variant: dict[str, Any], log: Path) -> Path:
+    """Renders the job's dataset with the variant's model.
+
+    Args:
+        job_dir: The job folder; its ``data/`` holds speech named ``speech``.
+        variant: The avatar variant: model, config and iteration.
+        log: The job's log.
+
+    Returns:
+        The rendered MOV, with the speech as its audio.
+
+    Raises:
+        StepError: The render failed or wrote no video.
+    """
     model = job_dir / "render" / "model"
     make_model(variant["model"], model)
     iteration = variant.get("iteration", 10000)
     steps.run(
         [
-            PY,
-            ROOT / "scripts/reproduce.py",
+            GT_PYTHON,
+            GT_ROOT / "scripts/reproduce.py",
             "render",
             "--data",
             job_dir / "data",
@@ -261,8 +324,9 @@ def render(job_dir, variant, log):
     )
     mov = (
         model
-        / f"custom/ours_{iteration}/renders/render_custom_{iteration}iter_renders.mov"
+        / f"custom/ours_{iteration}/renders"
+        / f"render_custom_{iteration}iter_renders.mov"
     )
     if not mov.is_file():
-        raise steps.StepError(f"render produced no video; see {log}")
+        raise steps.StepError("GaussianTalker produced no video")
     return mov

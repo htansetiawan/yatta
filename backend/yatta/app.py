@@ -1,18 +1,19 @@
-"""Yatta web server: the /api/v1 API, media files, public share pages and the React web app.
+"""Yatta web server: the /api/v1 API, media files, share pages and web app.
 
     python -m yatta.app --port 8790
 
-It binds 127.0.0.1; a Cloudflare tunnel publishes it. Access is one shared key (``yatta.auth``): the web app
-shell, its assets and share pages (/watch/<slug>) are public; the API and media need a session cookie.
-Requests must name a configured host (DNS rebinding), other configured hosts redirect to the canonical one,
-and state-changing requests must carry ``X-Yatta: 1``, which a cross-site form cannot send.
+It binds 127.0.0.1; a Cloudflare tunnel publishes it. Access is by key
+(``yatta.auth``): the React web app shell, its assets and the public share
+pages (/watch/<slug>) are open; the API and media need a session cookie.
+Requests must name a configured host (DNS rebinding), other configured hosts
+redirect to the canonical one, and state-changing requests must carry
+``X-Yatta: 1``, which a cross-site form cannot send.
 """
 
 import argparse
 import html
 import logging
 import mimetypes
-from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import (
@@ -29,11 +30,13 @@ LOCAL_HOSTS = {"localhost", "127.0.0.1"}
 VERSION = "0.1.0"
 
 
-def is_public(path):
-    """Reachable without a session. /media/render/ is checked per job (published videos only)."""
-    if path.startswith(
-        "/api/"
-    ):  # the rating study's routes check the rater's private token themselves
+def is_public(path: str) -> bool:
+    """Tells whether ``path`` is reachable without a session.
+
+    /media/render/ files are checked per job (published videos only).
+    """
+    if path.startswith("/api/"):
+        # The rating study's routes check the rater's private token themselves.
         return path in (
             "/api/v1/session",
             "/api/v1/openapi.json",
@@ -43,14 +46,18 @@ def is_public(path):
     return True  # web app shell, assets, share pages
 
 
-def create_app():
+def create_app() -> FastAPI:
+    """Builds the app: the API, the access guard, media and page routes."""
     app = FastAPI(
         title="Yatta API",
         version=VERSION,
         docs_url="/api/docs",
         redoc_url=None,
         openapi_url="/api/v1/openapi.json",
-        description="Personal avatar studio: render talking videos of your avatars in any voice.",
+        description=(
+            "Personal avatar studio: render talking videos of your avatars"
+            " in any voice."
+        ),
     )
     app.include_router(api.router)
 
@@ -80,7 +87,8 @@ def create_app():
             and request.method == "GET"
             and not request.url.path.startswith(("/api/", "/media/"))
         ):
-            # /?key=... signs this browser in, then drops the key from the address bar.
+            # /?key=... signs this browser in, then drops the key from the
+            # address bar.
             config = auth.load()
             client = auth.client_id(request)
             role = None
@@ -96,7 +104,7 @@ def create_app():
             return JSONResponse({"detail": "sign in required"}, status_code=401)
         return await call_next(request)
 
-    # ---- media ------------------------------------------------------------------------------------
+    # ---- media --------------------------------------------------------------
 
     def variant_or_404(avatar_id, feature, request):
         everyone = services.all_avatars()
@@ -104,7 +112,7 @@ def create_app():
             avatar_id, everyone
         ):
             raise HTTPException(404)
-        avatar, variant = core.find_variant(everyone, avatar_id, feature)
+        _, variant = core.find_variant(everyone, avatar_id, feature)
         if not variant or not variant.get("preview"):
             raise HTTPException(404)
         return variant
@@ -140,7 +148,9 @@ def create_app():
         return FileResponse(poster, media_type="image/jpeg")
 
     def data_file(*parts):
-        path = settings.data.joinpath(*[Path(p).name for p in parts])
+        if not all(core.is_safe_id(part) for part in parts):
+            raise HTTPException(404)
+        path = settings.data.joinpath(*parts)
         if not path.is_file():
             raise HTTPException(404)
         return path
@@ -167,7 +177,7 @@ def create_app():
         try:
             record = services.get_upload(upload_id)
         except KeyError:
-            raise HTTPException(404)
+            raise HTTPException(404) from None
         if record["kind"] not in ("background", "audio") or (
             api.is_guest(request) and not record.get("guest")
         ):
@@ -199,7 +209,7 @@ def create_app():
         try:
             job = api.renders().get(job_id)
         except KeyError:
-            raise HTTPException(404)
+            raise HTTPException(404) from None
         if not job.get("published"):
             if not request.state.signed_in:
                 raise HTTPException(401, "sign in required")
@@ -215,7 +225,7 @@ def create_app():
             content_disposition_type="inline",
         )
 
-    # ---- public share pages ---------------------------------------------------------------------------
+    # ---- public share pages -------------------------------------------------
 
     @app.get(
         "/watch/{slug}", response_class=HTMLResponse, include_in_schema=False
@@ -242,7 +252,7 @@ def create_app():
             page = page.replace("{{" + key + "}}", value)
         return page
 
-    # ---- rating study (private per-rater links; see yatta/study.py) -----------------------------------
+    # ---- rating study (private per-rater links; see yatta/study.py) ---------
 
     def rater_or_404(token):
         if not study.valid(token):
@@ -271,9 +281,9 @@ def create_app():
         try:
             return study.answer(token, trial_id, await request.json())
         except KeyError:
-            raise HTTPException(404)
+            raise HTTPException(404) from None
         except ValueError as error:
-            raise HTTPException(400, str(error))
+            raise HTTPException(400, str(error)) from error
 
     @app.post("/api/v1/study/{token}/finish", include_in_schema=False)
     def study_finish(token: str):
@@ -293,7 +303,7 @@ def create_app():
             headers={"Cache-Control": "private, max-age=86400"},
         )
 
-    # ---- web app ------------------------------------------------------------------------------------
+    # ---- web app ------------------------------------------------------------
 
     @app.get("/{path:path}", include_in_schema=False)
     def web(path: str):
@@ -320,7 +330,8 @@ def create_app():
         index = dist / "index.html"
         if not index.is_file():
             return HTMLResponse(
-                "<p>Web app not built. Run <code>npm run build</code> in web/.</p>",
+                "<p>Web app not built. Run <code>npm run build</code>"
+                " in web/.</p>",
                 status_code=503,
             )
         # The page's canonical and Open Graph links name this deployment's host.
@@ -332,7 +343,8 @@ def create_app():
     return app
 
 
-def main():
+def main() -> None:
+    """Starts the render worker and serves the app; see the module docstring."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8790)
@@ -342,7 +354,8 @@ def main():
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     settings.data.mkdir(parents=True, exist_ok=True)
-    # YATTA_WORKER=0 serves the API without processing renders (a second instance next to the worker).
+    # YATTA_WORKER=0 serves the API without processing renders (a second
+    # instance next to the worker).
     worker = env("YATTA_WORKER", "1") != "0"
     api.state.update(
         renders=services.RenderQueue(worker=worker),

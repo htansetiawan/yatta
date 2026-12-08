@@ -1,8 +1,12 @@
-"""Studio: normalize one or more uploaded recordings to 512x512 at 25 fps and join them (no GPU).
+"""Normalizes uploaded recordings to 512x512 at 25 fps and joins them.
 
-Reads a sources JSON ({"sources": [{"path", "sha256", "video_filter"}]}) and writes an identity
-directory with video.mp4, aud.wav, ori_imgs/ and preparation.json. Copied from
-experiments/005-henry-avatar-v3/prepare.py (same normalization and join rules).
+    python prepare_sources.py --sources sources.json --output <identity>
+
+The first step of train_avatar.sh; it needs no GPU. Reads a sources file,
+``{"sources": [{"path", "sha256", "video_filter"}]}``, and writes a new
+identity folder with video.mp4, aud.wav, ori_imgs/ and preparation.json. The
+normalization and join rules are the ones the research avatars were prepared
+with, so studio avatars train the same way.
 """
 
 import argparse
@@ -16,7 +20,8 @@ FPS = 25
 RATE = 16000
 
 
-def sha256(path):
+def sha256(path: Path) -> str:
+    """Returns the SHA-256 of a file, read in 1 MiB blocks."""
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         for block in iter(lambda: stream.read(1024 * 1024), b""):
@@ -24,7 +29,8 @@ def sha256(path):
     return digest.hexdigest()
 
 
-def count_frames(video):
+def count_frames(video: Path) -> int:
+    """Returns the number of video frames, counted packet by packet."""
     output = subprocess.check_output(
         [
             "ffprobe",
@@ -44,7 +50,8 @@ def count_frames(video):
     return int(output.strip())
 
 
-def main():
+def main() -> None:
+    """Checks the sources against their hashes, then normalizes and joins."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sources", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
@@ -61,7 +68,8 @@ def main():
     segments_dir.mkdir()
     commands = []
 
-    def run(arguments):
+    def run(arguments: list[str]) -> None:
+        # Recorded in preparation.json; -n refuses to overwrite.
         command = [
             "ffmpeg",
             "-hide_banner",
@@ -69,7 +77,8 @@ def main():
             "error",
             "-nostdin",
             "-n",
-        ] + arguments
+            *arguments,
+        ]
         commands.append(command)
         subprocess.run(command, check=True)
 
@@ -101,8 +110,9 @@ def main():
             ]
         )
         frames = count_frames(video)
-        # Pad or trim the audio to exactly frames / FPS so later segments stay aligned after the join.
-        # Resample inside the filter chain first: atrim counts samples at the rate it receives.
+        # Pad or trim the audio to exactly frames / FPS so later segments
+        # stay aligned after the join. Resample inside the filter chain
+        # first: atrim counts samples at the rate it receives.
         audio = segments_dir / f"{index}.wav"
         samples = frames * RATE // FPS
         run(
@@ -241,7 +251,10 @@ def main():
         "audio_sha256": sha256(output / "aud.wav"),
         "frame_count": len(list(frames.glob("*.jpg"))),
         "probe": probe,
-        "status": "normalized; landmarks, parsing, tracking, AU45 and DeepSpeech still required",
+        "status": (
+            "normalized; landmarks, parsing, tracking, AU45 and DeepSpeech"
+            " still required"
+        ),
     }
     (output / "preparation.json").write_text(
         json.dumps(manifest, indent=2) + "\n"

@@ -103,6 +103,16 @@ class Settings:
             "GAUSSIAN_TALKER_PYTHON", _tools("envs/gaussiantalker/bin/python")
         )
     )
+    # Python with face-alignment and OpenCV, for Quick avatar crops.
+    face_python: Path = field(
+        default_factory=lambda: env_path(
+            "FACE_PYTHON",
+            env_path(
+                "GAUSSIAN_TALKER_PYTHON",
+                _tools("envs/gaussiantalker/bin/python"),
+            ),
+        )
+    )
     latentsync: Path = field(
         default_factory=lambda: env_path(
             "LATENTSYNC_ROOT", _tools("src/LatentSync")

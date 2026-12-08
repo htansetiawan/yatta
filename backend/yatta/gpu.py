@@ -1,6 +1,9 @@
-"""GPU gate: Yatta never competes with Henry's other GPU jobs.
+"""GPU gate: Yatta waits for other projects' GPU jobs instead of sharing.
 
-python -m yatta.gpu foreign    # other projects' GPU processes busy enough to wait for (used by train_avatar.sh)
+    python -m yatta.gpu foreign  # other projects' busy GPU processes
+
+train_avatar.sh polls the command above and starts a GPU stage only when it
+prints nothing.
 """
 
 import os
@@ -8,24 +11,56 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 from yatta import core
 from yatta.config import PACKAGE, settings
 
-# GPU processes started from these trees are Yatta's own (its engines live in the research repository).
+# GPU processes started from these folders are Yatta's own: its engines run
+# from the GaussianTalker checkout, this repository and narrate.
 OWN_ROOTS = (
     str(settings.gaussian_talker),
     str(PACKAGE.parents[1]),
     str(settings.narrate.parent),
 )
-LAST_FOREIGN = 0.0  # time.time() when another project was last seen actually working on the GPU
-BUSY_UTILIZATION = 20  # percent; below this, other projects' processes are idle residents (e.g. a model server)
+# time.time() when another project was last seen working on the GPU.
+LAST_FOREIGN = 0.0
+# Percent. Below this, other projects' processes are idle residents (a model
+# server waiting for requests), not jobs.
+BUSY_UTILIZATION = 20
 RENDER_MIN_FREE_MIB = 12000
 TRAIN_MIN_FREE_MIB = 24000
 
 
-def status():
-    """Utilization, memory and compute processes, each marked as this project's or another one's."""
+def process_info(pid: int | str) -> tuple[str, str]:
+    """Returns a process's (command line, working directory) from /proc.
+
+    Both are empty when the process is gone or belongs to another user.
+    """
+    try:
+        cmdline = (
+            Path(f"/proc/{pid}/cmdline")
+            .read_bytes()
+            .replace(b"\0", b" ")
+            .decode(errors="replace")
+            .strip()
+        )
+        cwd = os.readlink(f"/proc/{pid}/cwd")
+    except OSError:
+        return "", ""
+    return cmdline, cwd
+
+
+def status() -> dict[str, Any]:
+    """Reads the GPU's state from nvidia-smi.
+
+    Returns:
+        ``available`` (False without a working nvidia-smi), ``name``,
+        ``utilization`` (percent), ``memory_used`` and ``memory_total``
+        (MiB), ``processes`` (pid, memory, ``own`` and a short label each)
+        and ``foreign_busy``: another project has a process on the GPU and
+        utilization is at least BUSY_UTILIZATION.
+    """
     result = {
         "available": False,
         "utilization": None,
@@ -69,17 +104,7 @@ def status():
     rows = []
     for line in out.stdout.strip().splitlines():
         pid, memory = [x.strip() for x in line.split(",")]
-        try:
-            cmdline = (
-                Path(f"/proc/{pid}/cmdline")
-                .read_bytes()
-                .replace(b"\0", b" ")
-                .decode(errors="replace")
-                .strip()
-            )
-            cwd = os.readlink(f"/proc/{pid}/cwd")
-        except OSError:
-            cmdline, cwd = "", ""
+        cmdline, cwd = process_info(pid)
         rows.append((int(pid), cmdline, cwd, int(memory)))
     foreign = {
         p[0]
@@ -94,7 +119,7 @@ def status():
             "own": pid not in foreign,
             "label": describe(cmdline),
         }
-        for pid, cmdline, cwd, memory in rows
+        for pid, cmdline, _, memory in rows
     ]
     result["foreign_busy"] = (
         bool(foreign) and result["utilization"] >= BUSY_UTILIZATION
@@ -105,8 +130,12 @@ def status():
     return result
 
 
-def describe(cmdline):
-    """Short human label for a GPU process, e.g. 'maestro · train.py'."""
+def describe(cmdline: str) -> str:
+    """Returns a short label for a GPU process, e.g. 'maestro · train.py'.
+
+    The project is the first folder in the script's path other than home,
+    git, the user's name and hidden folders.
+    """
     parts = cmdline.split()
     script = next(
         (p for p in parts if p.endswith(".py")),
@@ -126,12 +155,22 @@ def describe(cmdline):
     return f"{project} · {Path(script).name}" if project else Path(script).name
 
 
-def foreign_busy(min_free_mib=RENDER_MIN_FREE_MIB, samples=3):
-    """Other projects' GPU processes that should make Yatta wait, or [] if it may start.
+def foreign_busy(
+    min_free_mib: int = RENDER_MIN_FREE_MIB, samples: int = 3
+) -> list[dict[str, Any]]:
+    """Lists other projects' GPU processes that should make Yatta wait.
 
-    Henry does not want Yatta competing with his other GPU jobs, but a resident process that holds a
-    little memory at 0 % utilization (an idle model server) is not a job: Yatta starts when
-    utilization stays under BUSY_UTILIZATION over a few samples and enough memory is free.
+    Yatta never runs alongside another project's GPU job. A process that
+    holds some memory at 0 % utilization (an idle model server) is not a job,
+    though: Yatta may start when utilization stays under BUSY_UTILIZATION
+    over a few samples a second apart and enough memory is free.
+
+    Args:
+        min_free_mib: GPU memory the job about to start needs.
+        samples: Utilization readings to take.
+
+    Returns:
+        The other projects' processes, or [] if Yatta may start now.
     """
     current = status()
     foreign = [p for p in current["processes"] if not p["own"]]

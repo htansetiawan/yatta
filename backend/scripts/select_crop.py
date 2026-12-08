@@ -1,11 +1,12 @@
-"""Propose a fixed square crop for a talking-head recording from detected landmarks.
+"""Proposes a fixed square crop for a talking-head recording from landmarks.
 
-Samples frames across the video (FFmpeg applies the camera rotation), detects the
-68-point face landmarks on each sample with face_alignment (CPU, on a downscaled
-copy), and chooses one square crop so that the median jaw width maps to
-``--target-face-width`` pixels in the ``--out-size`` output and the face centre
-sits at ``--face-y`` of the crop height. Writes a JSON proposal with the FFmpeg
-filter string used by an experiment's prepare step, plus preview images.
+Samples frames across the video (FFmpeg applies the camera rotation), detects
+the 68-point face landmarks on each sample with face_alignment (CPU, on a
+downscaled copy), and chooses one square crop so that the median jaw width
+maps to ``--target-face-width`` pixels in the ``--out-size`` output and the
+face centre sits at ``--face-y`` of the crop height. Writes a JSON proposal
+with the FFmpeg filter string used by an experiment's prepare step, plus
+preview images.
 """
 
 import argparse
@@ -24,17 +25,34 @@ def choose_crop(
     face_y=0.55,
     min_size=512,
 ):
-    """measurements: list of (cx, cy, jaw_width) in source pixels. Returns dict(x, y, size)."""
+    """Chooses one square crop that frames the median face of all samples.
+
+    Args:
+        measurements: (cx, cy, jaw_width) per sampled frame, in source pixels.
+        frame_w: Width of the source frame.
+        frame_h: Height of the source frame.
+        target_face_width: Jaw width wanted in the output, in pixels.
+        out_size: Side of the output the crop is scaled to.
+        face_y: Height of the face centre in the crop, as a fraction.
+        min_size: Smallest crop side, unless the frame is smaller.
+
+    Returns:
+        A dict with the crop's ``x``, ``y`` and ``size``, the median
+        ``face_center`` and the median ``jaw_width``.
+
+    Raises:
+        ValueError: ``measurements`` is empty.
+    """
     if not measurements:
         raise ValueError("no face measurements")
     xs = sorted(m[0] for m in measurements)
     ys = sorted(m[1] for m in measurements)
     ws = sorted(m[2] for m in measurements)
     cx, cy, jaw = xs[len(xs) // 2], ys[len(ys) // 2], ws[len(ws) // 2]
-    size = int(round(jaw * out_size / target_face_width))
+    size = round(jaw * out_size / target_face_width)
     size = max(min_size, min(size, frame_w, frame_h))
-    x = int(round(cx - size / 2))
-    y = int(round(cy - face_y * size))
+    x = round(cx - size / 2)
+    y = round(cy - face_y * size)
     x = max(0, min(x, frame_w - size))
     y = max(0, min(y, frame_h - size))
     return {
@@ -46,7 +64,12 @@ def choose_crop(
     }
 
 
-def measure(image_rgb, fa, scale):
+def measure(image_rgb, fa, scale: float) -> list[float] | None:
+    """Returns [cx, cy, jaw_width] of the first face found, or None.
+
+    Landmarks are found on a copy downscaled by ``scale`` and mapped back to
+    full-size pixels.
+    """
     import cv2
 
     small = cv2.resize(
@@ -67,7 +90,8 @@ def measure(image_rgb, fa, scale):
     ]
 
 
-def main():
+def main() -> None:
+    """Measures the face in sampled frames and writes the crop proposal."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--samples", type=int, default=8)
@@ -143,12 +167,13 @@ def main():
         samples_seconds=[round(t, 2) for t in times],
         faces_found=len(measurements),
         measurements=measurements,
-        filter=f"crop={crop['size']}:{crop['size']}:{crop['x']}:{crop['y']},scale={args.out_size}:{args.out_size}:flags=lanczos,fps=25,setsar=1",
+        filter=f"crop={crop['size']}:{crop['size']}:{crop['x']}:{crop['y']},"
+        f"scale={args.out_size}:{args.out_size}:flags=lanczos,fps=25,setsar=1",
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(crop, indent=2) + "\n")
     previews = []
-    for t, bgr in frames[:: max(1, len(frames) // 4)][:4]:
+    for _, bgr in frames[:: max(1, len(frames) // 4)][:4]:
         c = bgr[
             crop["y"] : crop["y"] + crop["size"],
             crop["x"] : crop["x"] + crop["size"],
