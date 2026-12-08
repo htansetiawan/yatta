@@ -1,146 +1,211 @@
 # Yatta やった
 
+[![ci](https://github.com/htansetiawan/yatta/actions/workflows/ci.yml/badge.svg)](https://github.com/htansetiawan/yatta/actions/workflows/ci.yml)
+
 **Your face. Your voice. Any words.**
 
-Yatta (やった, Japanese for *"Yay!"* or *"I did it!"*) is a personal avatar studio. You write a script and pick a face and a voice; Yatta renders a talking video you can download or share with a link. Everything runs on one GPU you own: your face and voice never leave the machine.
+Yatta is a personal avatar studio that runs on one GPU you own. You record a short video of yourself, clone your voice from a few seconds of speech, type a script, and Yatta renders a video of you saying it. Your footage, your voice and the models stay on your machine.
 
-## Final project
+*Yatta* (やった) is Japanese for "I did it!".
 
-Yatta is Henry Tan's final project for CS 2823R (Harvard, Fall 2026): can open-source models give you a personal avatar you fully own, on one workstation GPU? **Trailer:** [youtu.be/dzVj8jo94no](https://youtu.be/dzVj8jo94no).
+[Trailer (2 min)](https://youtu.be/dzVj8jo94no) · [Website](https://htansetiawan.github.io/yatta/) · [Architecture](docs/architecture.md)
 
-What we found, on four consenting people, 30 scripts and a blind A/B study (6 raters, 204 judgments):
+## What it does
 
-- **Zero-shot mouth editing works today.** People judged LatentSync 1.6 real 69% of the time, against 29% for a 3D GaussianTalker head trained on the person and 3% for LongCat-Video-Avatar. They preferred it over the 3D head in 24 of 26 direct pairs.
-- **It keeps your face.** ArcFace similarity to the real person stays at 0.94 for a whole minute, with no drift; the one-photo models score lower (MiniMax H3 0.88, LongCat 0.76 and falling).
-- **It costs 12–18 GPU-seconds per second of video** on one 48 GB GPU: about 12–18 minutes for a one-minute video, with no training.
-- **Fine-tuning on the person did not help.** Per-person fine-tunes were worse in every new place we tested, and one fine-tune on all 37.5 minutes of footage was worse in 31 of 36 held-out tests and better in none. Raters could not tell fine-tuned from stock.
-- **Older open models were worse.** Wav2Lip, MuseTalk, SadTalker and EchoMimic all scored below LatentSync on lip sync and on keeping the face, over the same 30 scripts.
+- **Quick avatars.** Upload 15–60 s of a face talking to the camera. In about a minute it is cropped to a 1024 × 1024 px clip and ready to use. No training.
+- **Your voice.** Clone a voice from 10–15 s of speech with [F5-TTS](https://github.com/SWivid/F5-TTS), or use a free local stock voice ([Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), Meta MMS). You can also upload or record the audio yourself.
+- **Four video engines**, each a plug-in under `backend/yatta/engines/`. The studio offers whichever are installed (see [Engines](#engines)).
+- **Sharing.** Any video can get a public `/watch/<slug>` page with link previews.
+- **Guest access.** A second key gives reviewers a curated, read-mostly view (see [Guest access](#guest-access)).
+- **Rating study.** Private per-rater links (`/rate/<token>`) run blind A/B comparisons of real and generated clips.
 
-Caveat: the rated clips were shown at 360 × 360 px per side, and the real-vs-LatentSync pairs used the real recording's own audio, so 69% is a best case on a small screen. Singing and non-English speech remain open.
+## Results
 
-- **Engines.** Each video model is a plug-in (`backend/yatta/engines/`), and the studio offers whichever are installed:
-  - **Realistic:** [LatentSync 1.6](https://github.com/bytedance/LatentSync) keeps real footage of you and regenerates only the mouth to match the speech. It needs no training: a 15–60 s clip is enough.
-  - **Lifelike:** [MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) generates the video from one photo and keeps the person's look. It runs locally through ComfyUI; its licence needs MiniMax's authorization in the US, which this deployment has for Harvard research (a private studio for a final project).
-  - **Expressive** (experimental): [LongCat-Video-Avatar 1.5](https://github.com/meituan-longcat/LongCat-Video) generates the whole video from one photo, so the head and face move freely.
-  - **Fast:** a [GaussianTalker](https://github.com/cvlab-kaist/GaussianTalker) avatar trained on 3–6 minutes of video. It renders in about 20 s and supports custom backgrounds.
-- **Voices:**
-  - [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) stock voices (free and local; English). This is the default.
-  - [ElevenLabs](https://elevenlabs.io) stock voices (optional; a cloud service with paid credits, so the script text leaves the machine).
-  - Meta MMS (free and local; English and Indonesian).
-  - Your own voice, cloned from 10–15 s of speech with [F5-TTS](https://github.com/SWivid/F5-TTS) through [narrate](https://github.com/htansetiawan/narrate).
-  - An uploaded or recorded audio file.
-- **Sharing:** every video can get a public `/watch/<slug>` page with iMessage, WhatsApp and Open Graph previews.
-- **Quick avatars:** upload a short video of a face (15–60 s, facing the camera) and it is ready to use in a few minutes, cropped to 1024 × 1024 px.
-- **Rating study:** private per-rater links (`/rate/<token>`) for blind A/B comparisons of real and generated clips.
+Yatta is Henry Tan's final project for CS 2823R (Harvard, Fall 2026). The question: can open-source models give you an avatar you fully own, on one workstation GPU? We tested eight open models on four consenting people and 30 scripts, and ran a blind A/B study (6 raters, 204 judgments).
+
+- **Zero-shot mouth editing worked best.** Raters judged LatentSync 1.6 real 69% of the time, against 29% for a GaussianTalker 3D head trained on the person and 3% for LongCat-Video-Avatar. They preferred it to the 3D head in 24 of 26 direct pairs.
+- **It keeps the face.** ArcFace similarity to the person stays at 0.94 over a full minute. The one-photo generators score lower: MiniMax H3 0.88, and LongCat 0.76 and falling.
+- **It costs 12–30 GPU-seconds per second of video** on a 48 GB GPU, with no per-person training.
+- **Fine-tuning on the person did not help.** Per-person fine-tunes were worse in every new place we tested. One fine-tune on all 37.5 minutes of footage was worse in 31 of 36 held-out tests and better in none.
+- **Older open models trailed.** Wav2Lip, MuseTalk, SadTalker and EchoMimic all scored below LatentSync on lip sync and on identity.
+
+These are best-case numbers. The rated clips were 360 × 360 px, and in pairs against real footage the model was driven by that recording's own audio. On a new script in a cloned voice, shown full screen, the edited mouth often looks soft and shadowed, and people who look closely can tell. In live demos, viewers who did not know the person often preferred MiniMax H3, which has the best lip sync (79% in the study) but changes the face.
 
 ## Try it
 
-- **Watch:** the [trailer](https://youtu.be/dzVj8jo94no) and the website, **[htansetiawan.github.io/yatta](https://htansetiawan.github.io/yatta/)**.
-- **Use the hosted studio:** [yatta.enrica.ai](https://yatta.enrica.ai/) is a private beta for course staff and invited testers, running on the author's GPU. Ask the author for the access key, then open `https://yatta.enrica.ai/?key=<key>` once to sign in. Only upload a face or voice that is yours or whose owner agreed.
-- **Run your own:** see [Run locally](#run-locally).
+- **Hosted studio:** [yatta.enrica.ai](https://yatta.enrica.ai/) runs on the author's GPU. Course staff can find a guest key in the project report; anyone else can ask the author. Open `https://yatta.enrica.ai/?key=<key>` once to sign in. Only use your own face and voice, or those of someone who agreed.
+- **Your own machine:** follow the [quickstart](#quickstart).
 
-This repository is the product system: the API, the render and training services, and the web app. It contains **no data, no media, no model weights and no keys**; those live on the host, outside the repository.
+## Quickstart
 
-## Architecture
+You need Linux with an NVIDIA GPU (24 GB or more for LatentSync; developed on a 48 GB RTX PRO 5000), `ffmpeg`, [uv](https://docs.astral.sh/uv/) and Node 22.
 
-```
-web/ (React + TypeScript + Vite)          typed client generated from the OpenAPI schema
-   │  /api/v1  (JSON, access-key session)
-backend/yatta/
-   app.py       FastAPI app: host and session guard, media, share pages, serves web/dist
-   api.py       /api/v1 routers: session, status, avatars, voices, uploads, renders, trainings
-   schemas.py   request/response models → OpenAPI (/api/v1/openapi.json, docs at /api/docs)
-   services.py  render queue (one GPU worker), training manager, voice clones, Quick avatars
-   steps.py     speech (Kokoro, ElevenLabs, MMS, cloned voices), audio levels, final MP4
-   gpu.py       GPU gate: never compete with other projects' jobs
-   engines/     one module per video model (latentsync, minimax_h3, longcat, gaussiantalker) + the registry
-   study.py     rating study: private per-rater links, blind A/B trials, answers (page: templates/rate.html)
-   core.py      pure helpers (pose looping, speech splitting, log parsing, registry)
-   training/    train_avatar.sh + configs: GaussianTalker training as a systemd unit
-site/           landing page, deployed to GitHub Pages by .github/workflows/pages.yml
-```
+The minimal setup has the Realistic engine (LatentSync 1.6), Kokoro voices and Quick avatars. Engine installs go under `$YATTA_TOOLS` (default `~/.local/share/yatta/tools`).
 
-Read [docs/architecture.md](docs/architecture.md) for the request lifecycle, the GPU policy and how to add an engine.
-
-## Run locally
-
-Requirements:
-- Linux with an NVIDIA GPU (developed on an RTX PRO 5000 Blackwell, 48 GB);
-- `ffmpeg`, [uv](https://docs.astral.sh/uv/) and Node 22;
-- the engine environments: a GaussianTalker checkout with its environments and scripts (`GAUSSIAN_TALKER_ROOT`), LatentSync with its checkpoints (`LATENTSYNC_ROOT`, `LATENTSYNC_PYTHON`), and optionally narrate (`NARRATE_BIN`), LongCat and ComfyUI for MiniMax H3. The research repository that prepares these, with the study code and data, is private because it contains participants' footage.
+**1. Yatta**
 
 ```bash
-cd backend && uv venv --python 3.11 && uv pip install -e ".[dev]" && cd ..
-cd web && npm ci && npm run build && cd ..
-cd backend && .venv/bin/python -m yatta.auth          # prints an access key and sign-in link
-.venv/bin/python -m yatta.app --port 8790            # http://localhost:8790
+git clone https://github.com/htansetiawan/yatta && cd yatta
+(cd backend && uv sync --extra dev)
+(cd web && npm ci && npm run build)
 ```
 
-For development with hot reload, `scripts/dev.sh` runs the API (without the render worker) and Vite on :5173.
+**2. Tools for the minimal setup**
+
+```bash
+TOOLS=~/.local/share/yatta/tools
+mkdir -p $TOOLS/src $TOOLS/envs
+
+# LatentSync 1.6: follow its README (setup_env.sh creates the environment and downloads
+# the checkpoints into checkpoints/). Yatta was tested at commit a229c39.
+git clone https://github.com/bytedance/LatentSync $TOOLS/src/LatentSync
+
+# Kokoro stock voices
+uv venv $TOOLS/envs/kokoro --python 3.11
+uv pip install --python $TOOLS/envs/kokoro/bin/python kokoro soundfile "misaki[en]"
+uv pip install --python $TOOLS/envs/kokoro/bin/python \
+  https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+
+# Face detection for Quick avatars
+uv venv $TOOLS/envs/face --python 3.11
+uv pip install --python $TOOLS/envs/face/bin/python face-alignment opencv-python-headless numpy
+```
+
+Then tell Yatta where LatentSync's environment is, in `~/.config/yatta/env`:
+
+```bash
+LATENTSYNC_PYTHON=/path/to/the/latentsync/env/bin/python   # the environment setup_env.sh created
+FACE_PYTHON=~/.local/share/yatta/tools/envs/face/bin/python
+```
+
+**3. Run**
+
+```bash
+cd backend
+uv run python -m yatta.auth             # prints an access key and a sign-in link
+uv run python -m yatta.app --port 8790  # then open http://localhost:8790/?key=<key>
+```
+
+The sidebar shows whether the GPU is free. On the Create page, engines that aren't installed are hidden.
+
+## Engines
+
+| Engine | Model | You provide | Install | GPU-s per s of video | Licence |
+|---|---|---|---|---|---|
+| Realistic | [LatentSync 1.6](https://github.com/bytedance/LatentSync) | a 15–60 s clip | `LATENTSYNC_ROOT`, `LATENTSYNC_PYTHON` | 12–30 | Apache-2.0 |
+| Lifelike | [MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) | one frame of the clip | ComfyUI with the H3 nodes and weights (`COMFYUI_ROOT`, `COMFYUI_PYTHON`) | 32–95 | MiniMax H3 Community License; US use needs MiniMax's authorization |
+| Expressive | [LongCat-Video-Avatar 1.5](https://github.com/meituan-longcat/LongCat-Video) | one frame of the clip | `LONGCAT_ROOT` (with `weights/`), `LONGCAT_PYTHON`, and the GaussianTalker checkout's `scripts/run_longcat.py` | 47–77 | MIT |
+| Fast | [GaussianTalker](https://github.com/cvlab-kaist/GaussianTalker) | 3–6 min of video, then ~4 h of training | a GaussianTalker checkout with its preprocessing environments (`GAUSSIAN_TALKER_ROOT` and the `*_PYTHON` settings) | 2–4 | Research only |
+
+The Lifelike, Expressive and Fast engines depend on helper scripts from the author's research repository, which also holds participants' footage and is private. Their engine modules document what they call. To add an engine, see [docs/architecture.md](docs/architecture.md#adding-an-engine).
+
+Voices: Kokoro (`KOKORO_PYTHON`), Meta MMS (`MMS_PYTHON`, English and Indonesian), cloned voices through [narrate](https://github.com/htansetiawan/narrate) (`NARRATE_BIN`), and ElevenLabs stock voices if `ELEVENLABS_API_KEY` is set (a paid cloud service: the script text leaves the machine).
 
 ## Configuration
 
-Settings come from the environment or from `~/.config/yatta/env` (`KEY=VALUE`, outside the repository). See [`backend/yatta/config.py`](backend/yatta/config.py).
+Settings come from the environment, then from `$YATTA_ENV_FILE` (default `~/.config/yatta/env`, `KEY=VALUE` lines). Keep that file outside the repository. Every setting is in [`backend/yatta/config.py`](backend/yatta/config.py).
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `YATTA_DATA` | `~/.local/share/yatta` | Uploads, renders, voices, avatars, caches |
-| `YATTA_AUTH_FILE` | `~/.config/yatta/auth.json` | Hash of the access key and the session secret |
-| `YATTA_HOSTS` | `yatta.enrica.ai,avatar.enrica.ai` | Allowed hosts; the first is canonical, the others redirect to it |
-| `GAUSSIAN_TALKER_ROOT` | `~/git/gaussian-talker` | GaussianTalker environments and scripts |
-| `LATENTSYNC_ROOT`, `LATENTSYNC_PYTHON` | under `GAUSSIAN_TALKER_ROOT/.local` | LatentSync checkout and interpreter |
-| `LONGCAT_ROOT`, `LONGCAT_PYTHON` | under `GAUSSIAN_TALKER_ROOT/.local` | LongCat-Video checkout (with `weights/`) and interpreter |
-| `COMFYUI_ROOT`, `COMFYUI_PYTHON`, `YATTA_COMFYUI_PORT` | under `GAUSSIAN_TALKER_ROOT/.local`, `8188` | ComfyUI for MiniMax H3 (weights linked into its `models/`) |
-| `NARRATE_BIN` | `~/git/narrate/narrate` | Voice cloning |
-| `YATTA_GPU_POLL` | `1800` | Seconds between GPU checks while another project is using it |
+| `YATTA_DATA` | `~/.local/share/yatta` | Uploads, renders, voices, avatars and caches |
+| `YATTA_AUTH_FILE` | `~/.config/yatta/auth.json` | Access key hashes and the session secret |
+| `YATTA_HOSTS` | none | Public host names, comma-separated. The first is canonical and the others redirect to it. With none, only `localhost` is served. |
+| `YATTA_TOOLS` | `~/.local/share/yatta/tools` | Default home of engine installs: `src/<project>` and `envs/<name>/bin/python` |
+| `LATENTSYNC_ROOT`, `LATENTSYNC_PYTHON` | `$YATTA_TOOLS/src/LatentSync`, `…/envs/latentsync/bin/python` | Realistic engine |
+| `FACE_PYTHON` | `GAUSSIAN_TALKER_PYTHON` | Python with `face-alignment` and OpenCV, for Quick avatar crops |
+| `KOKORO_PYTHON`, `MMS_PYTHON` | `$YATTA_TOOLS/envs/kokoro`, `…/envs/tts` | Stock voices |
+| `NARRATE_BIN` | `$YATTA_TOOLS/src/narrate/narrate` | Voice cloning (F5-TTS) |
+| `ELEVENLABS_API_KEY` | none | Optional ElevenLabs voices |
+| `COMFYUI_ROOT`, `COMFYUI_PYTHON`, `YATTA_COMFYUI_PORT` | `$YATTA_TOOLS/src/ComfyUI`, `…/envs/comfyui`, `8188` | Lifelike engine (MiniMax H3) |
+| `LONGCAT_ROOT`, `LONGCAT_PYTHON` | `$YATTA_TOOLS/src/LongCat-Video`, `…/envs/longcat` | Expressive engine |
+| `GAUSSIAN_TALKER_ROOT`, `GAUSSIAN_TALKER_PYTHON` | `$YATTA_TOOLS/src/GaussianTalker`, `…/envs/gaussiantalker` | Fast engine and training |
+| `DEEPSPEECH_PYTHON`, `SPEECHFEAT_PYTHON` | `$YATTA_TOOLS/envs/deepspeech`, `…/envs/speechfeat` | Speech features for the Fast and Lifelike engines |
+| `YATTA_TRAINING_CONFIGS` | `backend/yatta/training/configs` | GaussianTalker training configs |
+| `YATTA_STUDY_MANIFEST` | `$YATTA_DATA/study/manifest.json` | Clip list for the rating study |
+| `YATTA_WEB_DIST` | `web/dist` | The built web app |
+| `YATTA_GPU_POLL` | `1800` | Seconds between GPU checks while another project uses it |
+| `YATTA_MIN_FREE_GB` | `15` | Free disk space a video upload must leave |
 | `YATTA_WORKER` | `1` | `0` serves the API without processing renders |
 
-Research avatars trained outside Yatta can be listed in `$YATTA_DATA/registry.json` ([example](docs/registry.example.json)).
+Avatars trained outside Yatta can be listed in `$YATTA_DATA/registry.json` ([example](docs/registry.example.json)).
+
+## Guest access
+
+The owner key sees and changes everything. A guest key lets reviewers try the studio without seeing anyone else's footage:
+
+```bash
+uv run python -m yatta.auth --guest     # prints a guest key; owner sessions stay signed in
+uv run python -m yatta.auth --no-guest  # removes it and signs every guest out
+```
+
+Guests see only what `$YATTA_DATA/showcase.json` lists ([example](docs/showcase.example.json)): avatars in your order and with your names, cloned voices, and example videos. They also see what guests made themselves. They can render only with the engines and voice sources you allow, up to a shorter script limit (500 characters by default), and they can't train 3D avatars. Your jobs run before guests' jobs. The file is re-read when it changes, so no restart is needed.
 
 ## Rating study
 
 ```bash
 cd backend
-.venv/bin/python -m yatta.study new "Rater A"                  # prints https://<host>/rate/<token>
-.venv/bin/python -m yatta.study new "Rater B" --study finetune # main | finetune | backyard (see yatta/study.py)
-.venv/bin/python -m yatta.study list                           # links and progress
+uv run python -m yatta.study new "Rater A"                    # prints https://<host>/rate/<token>
+uv run python -m yatta.study new "Rater B" --study finetune   # studies are listed in yatta/study.py
+uv run python -m yatta.study list                             # links and progress
 ```
 
-Each link is for one person: the trials come in a fixed random order, left and right are shuffled, and model names are never sent to the page. The trial manifest and clips (`YATTA_STUDY_MANIFEST`) and the answers (`$YATTA_DATA/study`) stay outside this repository.
+Each link is for one person. Trials come in a fixed random order per rater, left and right are shuffled, and model names are never sent to the page. The manifest and clips (`YATTA_STUDY_MANIFEST`) and the answers (`$YATTA_DATA/study`) stay outside the repository.
 
 ## API
 
-Everything the web app does goes through the versioned JSON API under `/api/v1`, documented at `/api/docs`. The OpenAPI document is at `/api/v1/openapi.json`, and `npm run gen:api` regenerates the TypeScript types from it.
+The web app does everything through the versioned JSON API under `/api/v1`, documented at `/api/docs` (OpenAPI at `/api/v1/openapi.json`).
 
-Access is one shared key:
-- `POST /api/v1/session {key}` sets an HttpOnly session cookie for 30 days.
-- Opening `/?key=…` does the same.
-- State-changing requests must send `X-Yatta: 1`.
-
-## Tests
+- `POST /api/v1/session {"key": …}`, or opening `/?key=…`, sets an HttpOnly session cookie for 30 days.
+- State-changing requests must send the header `X-Yatta: 1`.
 
 ```bash
-cd backend && .venv/bin/python -m pytest -q                       # unit and API tests
-YATTA_KEY=… uv run --no-project --with playwright python scripts/e2e.py   # browser smoke test
+curl -s -c jar -H 'X-Yatta: 1' -H 'Content-Type: application/json' \
+  -d '{"key":"<key>"}' http://localhost:8790/api/v1/session
+curl -s -b jar -H 'X-Yatta: 1' -H 'Content-Type: application/json' \
+  -d '{"avatar":"<avatar id>","engine":"latentsync","text":"Hello!","voice":{"provider":"kokoro","id":"af_heart"}}' \
+  http://localhost:8790/api/v1/renders
+```
+
+## Development
+
+```bash
+scripts/dev.sh                          # API on :8790 (no render worker) and Vite with hot reload on :5173
+
+cd backend
+uv run pytest -q                        # unit and API tests (no GPU or models needed)
+uv run ruff check . && uv run ruff format --check .
+
+cd web
+npm run typecheck && npm run lint && npm run format:check && npm test
+npm run gen:api                         # regenerate src/api/schema.d.ts after changing backend/yatta/schemas.py
+```
+
+Python follows the [Google Python Style Guide](https://google.github.io/styleguide/pyguide.html) (enforced by ruff) and TypeScript the [Google TypeScript Style Guide](https://google.github.io/styleguide/tsguide.html) (Prettier and ESLint). CI runs all of the above on every pull request.
+
+```
+backend/yatta/
+  app.py        FastAPI app: host and session guard, media, share pages, the web app
+  api.py        /api/v1 routes: session, status, avatars, voices, uploads, renders, trainings
+  schemas.py    request and response models, the source of the OpenAPI document
+  auth.py       owner and guest keys, signed session cookies
+  showcase.py   what guests see
+  services.py   render queue (one GPU worker), training, cloned voices, Quick avatars, uploads
+  steps.py      speech synthesis, audio levels, encoding
+  gpu.py        the GPU gate: wait while other projects use the GPU
+  engines/      one module per video model, and the registry
+  study.py      the rating study (page: templates/rate.html)
+  training/     GaussianTalker training as a systemd unit
+web/            React + TypeScript + Vite; types generated from the OpenAPI document
+site/           landing page, published to GitHub Pages
+deploy/         systemd unit and Cloudflare Tunnel notes
 ```
 
 ## Deploy
 
-`deploy/yatta.service` runs the server as a systemd user service on `127.0.0.1:8790`, and a Cloudflare Tunnel publishes it; see [deploy/README.md](deploy/README.md).
+`deploy/yatta.service` runs the server as a systemd user service on `127.0.0.1:8790`, and a Cloudflare Tunnel publishes it. See [deploy/README.md](deploy/README.md).
 
-## Licences and consent
+## Licence and consent
 
-Yatta's own code is © Henry Tan. The engines it drives have their own licences:
+The engines Yatta drives have their own licences: GaussianTalker is research-only, F5-TTS weights and MMS voices are CC-BY-NC 4.0, the Basel Face Model is non-commercial, Kokoro-82M and LatentSync are Apache-2.0, LongCat-Video-Avatar is MIT, and MiniMax H3 has its own community licence. So the full stack is for personal and research use.
 
-| Engine | Licence |
-|---|---|
-| GaussianTalker | Research-only |
-| Basel Face Model | Non-commercial |
-| F5-TTS weights | CC-BY-NC 4.0 |
-| MMS voices | CC-BY-NC 4.0 |
-| Kokoro-82M | Apache-2.0 |
-| LatentSync | Apache-2.0 |
-| LongCat-Video-Avatar | MIT |
-| MiniMax H3 | MiniMax H3 Community License (US use by authorization) |
-
-So the current stack is for personal and research use. Only create avatars or voice clones of people who agreed; Yatta asks for confirmation every time.
+Only make avatars or voice clones of yourself or of people who agreed. Yatta asks for that confirmation each time.

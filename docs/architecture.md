@@ -7,6 +7,7 @@
 | Web | `web/` | React app; talks only to `/api/v1`, with types generated from the OpenAPI schema |
 | HTTP | `yatta/app.py` | Host and session guard, `X-Yatta` header check, media files, public share pages, static web app |
 | API | `yatta/api.py`, `yatta/schemas.py` | Versioned JSON endpoints; validation and response shaping only |
+| Access | `yatta/auth.py`, `yatta/showcase.py` | Owner and guest keys, signed sessions; what a guest may see and do |
 | Services | `yatta/services.py` | Render queue, training manager, cloned voices, Quick avatars, uploads; JSON state in `YATTA_DATA` |
 | Study | `yatta/study.py`, `yatta/templates/rate.html` | Blind A/B rating study: one private `/rate/<token>` link per rater, answers saved under `YATTA_DATA/study` |
 | Steps | `yatta/steps.py`, `yatta/gpu.py` | Speech synthesis, audio levels, encoding; the GPU gate |
@@ -20,8 +21,8 @@
 3. **Engine.** The job's engine prepares (CPU work), the worker waits for the GPU (`min_free_mib`), and the engine renders:
    - **Realistic** (`latentsync`): LatentSync 1.6 runs on a face clip of the avatar: the last 30 s of its training video, or a Quick avatar's clip (cropped to 1024 × 1024 px so the regenerated mouth lands in sharp footage).
    - **Expressive** (`longcat`): LongCat-Video-Avatar 1.5 generates the whole video from one frame of that clip, through `scripts/run_longcat.py` in the research repository.
-   - **Lifelike** (`minimax_h3`): MiniMax H3 generates the video from one frame of the clip through a local ComfyUI server (started per render, `127.0.0.1` only, offline), in pieces of up to 14.5 s cut at pauses. H3 re-speaks each piece's words in the voice of the speech, so each piece is checked with Whisper and regenerated with another seed (up to 3 takes) when its words are off; the video keeps H3's own soundtrack.
-   - **Fast** (`gaussiantalker`): Yatta builds a per-job dataset of symlinks to the trained avatar. It contains the background, the held-out head poses looped back and forth to the speech length, a slim `track_params.pt`, and a two-frame training list. GaussianTalker renders with only the attention-free output.
+   - **Lifelike** (`minimax_h3`): MiniMax H3 generates the video from one frame of the clip through a local ComfyUI server (started per render, `127.0.0.1` only, offline), in pieces of up to 13 s cut between words (Whisper word timings). H3 re-speaks each piece's words in the voice of the speech, so each piece is checked with Whisper and regenerated with another seed (up to 3 takes) when its words are off; the video keeps H3's own soundtrack.
+   - **Fast** (`gaussiantalker`): Yatta builds a per-job dataset of symlinks to the trained avatar. It contains the background, the held-out head poses looped back and forth to the speech length, a slim `track_params.pt`, and a two-frame training list. GaussianTalker renders with `GT_RENDER_LEAN=1`, which writes only the video and skips its attention-map pass.
 4. **Output.** The result is encoded to H.264/AAC MP4 with a poster frame. The job becomes `done`, and the web app shows it.
 
 ## Adding an engine
@@ -59,9 +60,11 @@ Progress is read from the unit's `pipeline.log` and the upstream training log.
 
 | Area | Rule |
 |---|---|
-| Key | One access key, hashed with scrypt in `YATTA_AUTH_FILE` |
-| Sessions | HMAC-signed cookies: HttpOnly, SameSite=Lax, Secure on public hosts |
+| Keys | An owner key and an optional guest key, hashed with scrypt in `YATTA_AUTH_FILE` |
+| Sessions | HMAC-signed cookies: HttpOnly, SameSite=Lax, Secure over HTTPS. A guest session also signs the guest key's salt, so replacing the guest key ends it |
+| Guests | See only `showcase.json` items and guests' own; can change only guests' items; limited engines, voices and script length; no training |
 | Sign-in throttle | 10 failures per 15 min per client |
 | Requests | Configured hosts only; writes need `X-Yatta: 1` |
+| Uploads | An allowed file type per kind; backgrounds must start like a JPEG, PNG or WebP; served back with an explicit type and `nosniff` |
 | Public without a session | The web app shell and its assets, `/api/v1/session`, the OpenAPI document, published `/watch/<slug>` pages and their media |
 | Rating links | `/rate/<token>`, `/api/v1/study/<token>/…` and `/media/study/<token>/…` check the rater's private token themselves; unknown tokens get 404 |

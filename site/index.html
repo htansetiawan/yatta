@@ -409,7 +409,7 @@
           <div class="result"><b>69%</b><span>of LatentSync clips judged real in blind pairs (real video: 93%)</span></div>
           <div class="result"><b>24 of 26</b><span>direct pairs where raters preferred it over a 3D head trained on the person</span></div>
           <div class="result"><b>0.94</b><span>face similarity to the real person after a full minute, with no drift</span></div>
-          <div class="result"><b>12–18 s</b><span>of GPU time per second of video, with no training</span></div>
+          <div class="result"><b>12–30 s</b><span>of GPU time per second of video, with no training</span></div>
         </div>
         <p class="fine-print">6 raters, 204 judgments. Rated clips were shown at 360 px per side with the real recording's own audio, so 69% is a best case on a small screen.</p>
       </div>
@@ -419,7 +419,7 @@
       <div class="wrap">
         <div class="section-head reveal">
           <div><div class="tag"><span class="jp">仕組み</span>How it works</div><h2>Three steps from words to video.</h2></div>
-          <p>No camera, no studio and no editing. Once Yatta knows your face and your voice, a video is a paragraph away.</p>
+          <p>Record a minute of yourself and ten seconds of your voice once. After that, each new video starts from a paragraph of text.</p>
         </div>
         <div class="steps reveal">
           <div class="step"><div class="num">一</div><h3>Write <span>書く</span></h3><p>Type a script of up to five minutes, or upload or record the audio yourself.</p></div>
@@ -432,8 +432,8 @@
     <section class="band" id="engines">
       <div class="wrap">
         <div class="section-head reveal">
-          <div><div class="tag"><span class="jp">方式</span>Engines</div><h2>Two ways to bring a face to life.</h2></div>
-          <p>Choose realism or speed for each video. Both run on the same queue, and Yatta only starts when the GPU is free.</p>
+          <div><div class="tag"><span class="jp">方式</span>Engines</div><h2>Realism or speed, per video.</h2></div>
+          <p>These two cover most videos; Yatta can also generate the whole face from one photo with MiniMax H3 or LongCat, at a higher GPU cost. Every engine runs on the same queue, and Yatta waits until the GPU is free.</p>
         </div>
         <div class="engines">
           <article class="card engine reveal">
@@ -442,7 +442,7 @@
             <ul class="facts">
               <li><span>You provide</span><span>A 15–60 s clip</span></li>
               <li><span>Training</span><span>None</span></li>
-              <li><span>Render time</span><span>12–18 s per second of speech</span></li>
+              <li><span>Render time</span><span>12–30 s per second of speech</span></li>
               <li><span>Best for</span><span>Natural, true-to-life videos</span></li>
             </ul>
           </article>
@@ -494,7 +494,7 @@
             <div class="meta"><b>A message from me</b><span>yatta.enrica.ai</span></div>
           </div>
           <div class="sent">Delivered</div>
-          <div class="reply">Wait, you recorded this?? 😄</div>
+          <div class="reply">Wait, you recorded this?</div>
         </div>
       </div>
     </section>
@@ -513,7 +513,6 @@
 <span class="m">POST</span> /api/v1/renders
 {
   <span class="k">"avatar"</span>:  <span class="s">"my-avatar"</span>,
-  <span class="k">"feature"</span>: <span class="s">"latentsync"</span>,
   <span class="k">"engine"</span>:  <span class="s">"latentsync"</span>,
   <span class="k">"voice"</span>:   { <span class="k">"provider"</span>: <span class="s">"clone"</span>, <span class="k">"id"</span>: <span class="s">"my-voice"</span> },
   <span class="k">"text"</span>:    <span class="s">"Hello from Yatta."</span>
@@ -533,7 +532,7 @@
         </svg>
         <div class="tag"><span class="jp">同意</span>Consent</div>
         <h2>Your likeness belongs to you.</h2>
-        <p>Yatta makes avatars and voice clones only of people who have agreed and are 18 or older, and it asks for that confirmation every time. Shared videos are opt-in, one at a time.</p>
+        <p>Make avatars and voice clones only of yourself or of people who agreed; Yatta asks for that confirmation every time. Shared videos are opt-in, one at a time.</p>
         <div class="cta">
           <a class="btn shu lg" href="https://yatta.enrica.ai/">Open the studio <svg aria-hidden="true"><use href="#arrow" /></svg></a>
           <a class="btn lg" href="https://github.com/htansetiawan/yatta"><svg aria-hidden="true"><use href="#github" /></svg>Read the code</a>
