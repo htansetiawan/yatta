@@ -30,15 +30,27 @@ class LongCat(Engine):
     licence = "MIT"
 
     def available(self):
-        return (PY.is_file() and RUNNER.is_file()
-                and (WEIGHTS / "LongCat-Video-Avatar-1.5/base_model_int8/quantized_model.safetensors.index.json").is_file()
-                and (WEIGHTS / "LongCat-Video/text_encoder/model.safetensors.index.json").is_file())
+        return (
+            PY.is_file()
+            and RUNNER.is_file()
+            and (
+                WEIGHTS
+                / "LongCat-Video-Avatar-1.5/base_model_int8/quantized_model.safetensors.index.json"
+            ).is_file()
+            and (
+                WEIGHTS
+                / "LongCat-Video/text_encoder/model.safetensors.index.json"
+            ).is_file()
+        )
 
     def render(self, job):
         photo = face_photo(job.variant, job.log)
         out = job.dir / "longcat.mp4"
-        steps.run([PY, RUNNER, "--image", photo, "--audio", job.speech, "--out", out], job.log,
-                  env={"PYTHONUNBUFFERED": "1", "LONGCAT_ROOT": str(SRC)})
+        steps.run(
+            [PY, RUNNER, "--image", photo, "--audio", job.speech, "--out", out],
+            job.log,
+            env={"PYTHONUNBUFFERED": "1", "LONGCAT_ROOT": str(SRC)},
+        )
         if not out.is_file():
             raise steps.StepError(f"LongCat produced no video; see {job.log}")
         return out

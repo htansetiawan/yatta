@@ -27,17 +27,43 @@ def main():
 
     lang = args.voice[:1]
     if lang not in ("a", "b"):
-        sys.exit(f"unsupported Kokoro voice {args.voice!r} (English voices start with a or b)")
+        sys.exit(
+            f"unsupported Kokoro voice {args.voice!r} (English voices start with a or b)"
+        )
     pipeline = KPipeline(lang_code=lang, repo_id="hexgrad/Kokoro-82M")
-    chunks = [audio for _, _, audio in pipeline(args.text, voice=args.voice, speed=args.speed) if audio is not None]
+    chunks = [
+        audio
+        for _, _, audio in pipeline(
+            args.text, voice=args.voice, speed=args.speed
+        )
+        if audio is not None
+    ]
     if not chunks:
         sys.exit("Kokoro produced no audio")
     audio = np.concatenate([np.asarray(c, dtype=np.float32) for c in chunks])
     with tempfile.TemporaryDirectory() as tmp:
         raw = Path(tmp) / "kokoro.wav"
         sf.write(raw, audio, 24000)
-        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", str(raw), "-ac", "1",
-                        "-ar", "16000", "-c:a", "pcm_s16le", args.output], check=True)
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-nostdin",
+                "-y",
+                "-i",
+                str(raw),
+                "-ac",
+                "1",
+                "-ar",
+                "16000",
+                "-c:a",
+                "pcm_s16le",
+                args.output,
+            ],
+            check=True,
+        )
 
 
 if __name__ == "__main__":

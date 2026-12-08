@@ -12,8 +12,14 @@ from yatta import auth, core, engines, gpu, schemas, services, showcase, steps
 from yatta.config import PACKAGE, settings
 
 router = APIRouter(prefix="/api/v1")
-LIMITS = {"video": 6 * 1024**3, "audio": 100 * 1024**2, "background": 30 * 1024**2}
-CHUNK_LIMIT = 64 * 1024**2  # Cloudflare rejects request bodies over 100 MB, so uploads arrive in chunks
+LIMITS = {
+    "video": 6 * 1024**3,
+    "audio": 100 * 1024**2,
+    "background": 30 * 1024**2,
+}
+CHUNK_LIMIT = (
+    64 * 1024**2
+)  # Cloudflare rejects request bodies over 100 MB, so uploads arrive in chunks
 MAX_SCRIPT_CHARS = 5000  # about 5 minutes of speech
 state = {}  # "renders": RenderQueue, "trainer": Trainer, "throttle": auth.Throttle (set by the app factory)
 
@@ -45,26 +51,45 @@ def guest_may_change(request, record):
         not_found()
 
 
-GUEST_NO_TRAINING = ("Training a 3D avatar takes hours of GPU time, so it is turned off for guests. "
-                     "Make a Quick avatar instead: it is ready in about a minute.")
+GUEST_NO_TRAINING = (
+    "Training a 3D avatar takes hours of GPU time, so it is turned off for guests. "
+    "Make a Quick avatar instead: it is ready in about a minute."
+)
 
 
 # ---- session ---------------------------------------------------------------------------------------
 
+
 def session_info(role):
     if role is None:
         return {"signed_in": False}
-    limit = showcase.config()["max_script_chars"] if role == auth.GUEST else MAX_SCRIPT_CHARS
+    limit = (
+        showcase.config()["max_script_chars"]
+        if role == auth.GUEST
+        else MAX_SCRIPT_CHARS
+    )
     return {"signed_in": True, "role": role, "max_script_chars": limit}
 
 
-@router.get("/session", response_model=schemas.Session, tags=["session"], response_model_exclude_none=True)
+@router.get(
+    "/session",
+    response_model=schemas.Session,
+    tags=["session"],
+    response_model_exclude_none=True,
+)
 def get_session(request: Request):
     return session_info(request.state.role)
 
 
-@router.post("/session", response_model=schemas.Session, tags=["session"], response_model_exclude_none=True)
-def create_session(body: schemas.SessionCreate, request: Request, response: Response):
+@router.post(
+    "/session",
+    response_model=schemas.Session,
+    tags=["session"],
+    response_model_exclude_none=True,
+)
+def create_session(
+    body: schemas.SessionCreate, request: Request, response: Response
+):
     config = auth.load()
     if not config:
         bad("No access key yet. On the server run: python -m yatta.auth", 503)
@@ -79,7 +104,12 @@ def create_session(body: schemas.SessionCreate, request: Request, response: Resp
     return session_info(role)
 
 
-@router.delete("/session", response_model=schemas.Session, tags=["session"], response_model_exclude_none=True)
+@router.delete(
+    "/session",
+    response_model=schemas.Session,
+    tags=["session"],
+    response_model_exclude_none=True,
+)
 def delete_session(response: Response):
     response.delete_cookie(auth.COOKIE, path="/")
     return {"signed_in": False}
@@ -87,20 +117,33 @@ def delete_session(response: Response):
 
 # ---- system ----------------------------------------------------------------------------------------
 
+
 @router.get("/status", response_model=schemas.Status, tags=["system"])
 def status(request: Request):
     queue = renders().list()
     gpu_status = gpu.status()
     if is_guest(request):  # other projects on the GPU are the owner's business
-        gpu_status["processes"] = [{**p, "label": "Yatta" if p["own"] else "Another job"} for p in gpu_status["processes"]]
+        gpu_status["processes"] = [
+            {**p, "label": "Yatta" if p["own"] else "Another job"}
+            for p in gpu_status["processes"]
+        ]
         gpu_status.pop("detail", None)
-    return {"gpu": gpu_status, "disk_free_gb": round(shutil.disk_usage(settings.data).free / 1e9, 1),
-            "elevenlabs": steps.elevenlabs_available(), "kokoro": steps.kokoro_available(), "clone": steps.clone_available(),
-            "engines": {engine["id"]: engine["available"] for engine in engines.info()},
-            "queue": {"active": sum(j["state"] not in services.TERMINAL for j in queue),
-                      "waiting_gpu": sum(j["state"] == "waiting_gpu" for j in queue)},
-            "training": sum(a["state"] == "training" for a in trainer().list()),
-            "poll_minutes": services.GPU_POLL // 60}
+    return {
+        "gpu": gpu_status,
+        "disk_free_gb": round(shutil.disk_usage(settings.data).free / 1e9, 1),
+        "elevenlabs": steps.elevenlabs_available(),
+        "kokoro": steps.kokoro_available(),
+        "clone": steps.clone_available(),
+        "engines": {
+            engine["id"]: engine["available"] for engine in engines.info()
+        },
+        "queue": {
+            "active": sum(j["state"] not in services.TERMINAL for j in queue),
+            "waiting_gpu": sum(j["state"] == "waiting_gpu" for j in queue),
+        },
+        "training": sum(a["state"] == "training" for a in trainer().list()),
+        "poll_minutes": services.GPU_POLL // 60,
+    }
 
 
 @router.post("/gpu/check", response_model=schemas.Ok, tags=["system"])
@@ -111,23 +154,55 @@ def gpu_check():
 
 # ---- avatars ---------------------------------------------------------------------------------------
 
+
 def public_avatar(avatar):
     features = core.FEATURES
-    return {key: avatar.get(key) for key in ("id", "name", "edition", "summary", "experiment", "default_feature", "source")} | {
+    return {
+        key: avatar.get(key)
+        for key in (
+            "id",
+            "name",
+            "edition",
+            "summary",
+            "experiment",
+            "default_feature",
+            "source",
+        )
+    } | {
         "engines": engines.for_avatar(avatar),
-        "variants": [{"feature": v["feature"], "label": features[v["feature"]][0], "note": features[v["feature"]][2],
-                      "metrics": v.get("metrics", {}),
-                      "preview_url": f"/media/avatar/{avatar['id']}/{v['feature']}/preview.mp4" if v.get("preview") else None,
-                      "poster_url": f"/media/avatar/{avatar['id']}/{v['feature']}/poster.jpg" if v.get("preview") else None}
-                     for v in avatar["variants"]]}
+        "variants": [
+            {
+                "feature": v["feature"],
+                "label": features[v["feature"]][0],
+                "note": features[v["feature"]][2],
+                "metrics": v.get("metrics", {}),
+                "preview_url": f"/media/avatar/{avatar['id']}/{v['feature']}/preview.mp4"
+                if v.get("preview")
+                else None,
+                "poster_url": f"/media/avatar/{avatar['id']}/{v['feature']}/poster.jpg"
+                if v.get("preview")
+                else None,
+            }
+            for v in avatar["variants"]
+        ],
+    }
 
 
-@router.get("/engines", response_model=list[schemas.EngineInfo], tags=["avatars"])
+@router.get(
+    "/engines", response_model=list[schemas.EngineInfo], tags=["avatars"]
+)
 def list_engines(request: Request):
     """Video engines in picker order, including ones not installed on this server (``available: false``)."""
     info = engines.info()
     if is_guest(request):
-        info = [{**e, "available": e["available"] and showcase.engine_allowed(e["id"])} for e in info]
+        info = [
+            {
+                **e,
+                "available": e["available"]
+                and showcase.engine_allowed(e["id"]),
+            }
+            for e in info
+        ]
     return info
 
 
@@ -136,13 +211,25 @@ def list_avatars(request: Request):
     if not is_guest(request):
         return [public_avatar(a) for a in services.all_avatars()]
     out = [public_avatar(a) for a in showcase.avatars(services.all_avatars())]
-    return [{**a, "engines": [e for e in a["engines"] if showcase.engine_allowed(e)]} for a in out]
+    return [
+        {
+            **a,
+            "engines": [e for e in a["engines"] if showcase.engine_allowed(e)],
+        }
+        for a in out
+    ]
 
 
 @router.get("/quick", response_model=list[schemas.Quick], tags=["avatars"])
 def list_quick(request: Request):
-    return [{k: q.get(k) for k in ("id", "name", "state", "detail", "created", "seconds")} for q in services.list_quick()
-            if q.get("guest") or not is_guest(request)]
+    return [
+        {
+            k: q.get(k)
+            for k in ("id", "name", "state", "detail", "created", "seconds")
+        }
+        for q in services.list_quick()
+        if q.get("guest") or not is_guest(request)
+    ]
 
 
 def own_upload(request, upload_id, kind, missing):
@@ -154,7 +241,9 @@ def own_upload(request, upload_id, kind, missing):
     if is_guest(request) and not upload.get("guest"):
         bad(missing)
     if upload["kind"] != kind:
-        bad(f"upload {'a video' if kind == 'video' else 'an audio recording' if kind == 'audio' else 'an image'}")
+        bad(
+            f"upload {'a video' if kind == 'video' else 'an audio recording' if kind == 'audio' else 'an image'}"
+        )
     return upload
 
 
@@ -162,14 +251,22 @@ def own_upload(request, upload_id, kind, missing):
 def create_quick(body: schemas.QuickCreate, request: Request):
     upload = own_upload(request, body.upload, "video", "upload the video first")
     try:
-        quick = services.create_quick(body.name.strip()[:60] or "Quick avatar", upload["path"], body.consent,
-                                      guest=is_guest(request))
+        quick = services.create_quick(
+            body.name.strip()[:60] or "Quick avatar",
+            upload["path"],
+            body.consent,
+            guest=is_guest(request),
+        )
     except ValueError as error:
         bad(error)
-    return {k: quick.get(k) for k in ("id", "name", "state", "detail", "created", "seconds")}
+    return {
+        k: quick.get(k)
+        for k in ("id", "name", "state", "detail", "created", "seconds")
+    }
 
 
 # ---- voices ----------------------------------------------------------------------------------------
+
 
 def catalogue():
     return json.loads((PACKAGE / "catalog/voices.json").read_text())
@@ -181,32 +278,70 @@ def voices(request: Request):
     guest = is_guest(request)
 
     def offered(provider, entries):
-        return entries if not guest or showcase.provider_allowed(provider) else []
+        return (
+            entries if not guest or showcase.provider_allowed(provider) else []
+        )
 
-    clones = [v for v in services.list_clones() if not guest or showcase.voice_visible(v)]
-    return {"elevenlabs": offered("elevenlabs", data["elevenlabs"]),
-            "kokoro": offered("kokoro", data.get("kokoro", []) if steps.kokoro_available() else []),
-            "mms": offered("mms", data["mms"]), "clone_available": steps.clone_available(),
-            "clone": [{"id": v["id"], "name": v["name"], "state": v["state"], "detail": v.get("detail"),
-                       "accent": "cloned", "style": "your voice · F5-TTS", "locked": guest and not v.get("guest"),
-                       "sample_url": f"/media/clone/{v['id']}/sample.wav" if v["state"] == "ready" else None}
-                      for v in clones]}
+    clones = [
+        v
+        for v in services.list_clones()
+        if not guest or showcase.voice_visible(v)
+    ]
+    return {
+        "elevenlabs": offered("elevenlabs", data["elevenlabs"]),
+        "kokoro": offered(
+            "kokoro", data.get("kokoro", []) if steps.kokoro_available() else []
+        ),
+        "mms": offered("mms", data["mms"]),
+        "clone_available": steps.clone_available(),
+        "clone": [
+            {
+                "id": v["id"],
+                "name": v["name"],
+                "state": v["state"],
+                "detail": v.get("detail"),
+                "accent": "cloned",
+                "style": "your voice · F5-TTS",
+                "locked": guest and not v.get("guest"),
+                "sample_url": f"/media/clone/{v['id']}/sample.wav"
+                if v["state"] == "ready"
+                else None,
+            }
+            for v in clones
+        ],
+    }
 
 
 @router.post("/voices/sample", response_model=schemas.Url, tags=["voices"])
 def voice_sample(body: schemas.VoiceSampleRequest, request: Request):
     if is_guest(request) and not showcase.provider_allowed(body.provider):
         bad("unknown voice")
-    entry = next((v for v in catalogue().get(body.provider, []) if v["id"] == body.id), None)
+    entry = next(
+        (v for v in catalogue().get(body.provider, []) if v["id"] == body.id),
+        None,
+    )
     if not entry:
         bad("unknown voice")
-    out = settings.data / "cache/voices" / f"{body.provider}-{core.slugify(body.id)}.wav"
+    out = (
+        settings.data
+        / "cache/voices"
+        / f"{body.provider}-{core.slugify(body.id)}.wav"
+    )
     if not out.exists():
         out.parent.mkdir(parents=True, exist_ok=True)
-        text = ("Halo, saya suara bahasa Indonesia di Yatta." if body.id == "ind"
-                else f"Hi, I'm {entry['name']}. This is how your avatar will sound with my voice.")
+        text = (
+            "Halo, saya suara bahasa Indonesia di Yatta."
+            if body.id == "ind"
+            else f"Hi, I'm {entry['name']}. This is how your avatar will sound with my voice."
+        )
         try:
-            steps.synthesize({"provider": body.provider, "id": body.id}, text, None, out, settings.data / "cache/voices.log")
+            steps.synthesize(
+                {"provider": body.provider, "id": body.id},
+                text,
+                None,
+                out,
+                settings.data / "cache/voices.log",
+            )
         except steps.StepError as error:
             bad(error)
     return {"url": f"/media/voice/{out.name}"}
@@ -214,18 +349,34 @@ def voice_sample(body: schemas.VoiceSampleRequest, request: Request):
 
 @router.post("/voices/clones", response_model=schemas.Voice, tags=["voices"])
 def create_clone(body: schemas.CloneCreate, request: Request):
-    upload = own_upload(request, body.upload, "audio", "upload the recording first")
+    upload = own_upload(
+        request, body.upload, "audio", "upload the recording first"
+    )
     try:
-        profile = services.create_clone(body.name.strip()[:60] or "My voice", upload["id"], body.consent, body.clip,
-                                        body.text, guest=is_guest(request))
+        profile = services.create_clone(
+            body.name.strip()[:60] or "My voice",
+            upload["id"],
+            body.consent,
+            body.clip,
+            body.text,
+            guest=is_guest(request),
+        )
     except (ValueError, KeyError) as error:
         bad(error)
-    return {"id": profile["id"], "name": profile["name"], "state": profile["state"]}
+    return {
+        "id": profile["id"],
+        "name": profile["name"],
+        "state": profile["state"],
+    }
 
 
-@router.delete("/voices/clones/{voice_id}", response_model=schemas.Ok, tags=["voices"])
+@router.delete(
+    "/voices/clones/{voice_id}", response_model=schemas.Ok, tags=["voices"]
+)
 def delete_clone(voice_id: str, request: Request):
-    profile = next((v for v in services.list_clones() if v["id"] == voice_id), None)
+    profile = next(
+        (v for v in services.list_clones() if v["id"] == voice_id), None
+    )
     if profile is None:
         not_found()
     guest_may_change(request, profile)
@@ -237,6 +388,7 @@ def delete_clone(voice_id: str, request: Request):
 
 
 # ---- uploads ---------------------------------------------------------------------------------------
+
 
 def upload_folder(upload_id, request):
     if "/" in upload_id or upload_id.startswith("."):
@@ -250,7 +402,11 @@ def upload_folder(upload_id, request):
 
 
 def public_upload(record):
-    return {k: v for k, v in record.items() if k not in ("path", "partial", "received")}
+    return {
+        k: v
+        for k, v in record.items()
+        if k not in ("path", "partial", "received")
+    }
 
 
 @router.post("/uploads", response_model=schemas.UploadTicket, tags=["uploads"])
@@ -258,20 +414,45 @@ def start_upload(body: schemas.UploadStart, request: Request):
     """Begin a chunked upload; send the bytes with PUT /uploads/{id}?offset=N, then POST /uploads/{id}/finish."""
     if body.size <= 0 or body.size > LIMITS[body.kind]:
         bad("file too large" if body.size > 0 else "empty file", 413)
-    if body.kind == "video" and shutil.disk_usage(settings.data).free < body.size + settings.min_free_gb * 1e9:
-        bad(f"not enough disk space: keep {settings.min_free_gb:.0f} GB free for training after the upload", 507)
+    if (
+        body.kind == "video"
+        and shutil.disk_usage(settings.data).free
+        < body.size + settings.min_free_gb * 1e9
+    ):
+        bad(
+            f"not enough disk space: keep {settings.min_free_gb:.0f} GB free for training after the upload",
+            507,
+        )
     upload_id = services.new_id("u")
     folder = settings.data / "uploads" / upload_id
     folder.mkdir(parents=True)
-    safe = core.slugify(Path(body.name).stem, "file") + Path(body.name).suffix.lower()[:8]
+    safe = (
+        core.slugify(Path(body.name).stem, "file")
+        + Path(body.name).suffix.lower()[:8]
+    )
     (folder / safe).touch()
-    services.write_json(folder / "upload.json", {
-        "id": upload_id, "kind": body.kind, "name": body.name, "path": str(folder / safe), "size": body.size,
-        "received": 0, "partial": True, "created": services.now(), "guest": is_guest(request)})
+    services.write_json(
+        folder / "upload.json",
+        {
+            "id": upload_id,
+            "kind": body.kind,
+            "name": body.name,
+            "path": str(folder / safe),
+            "size": body.size,
+            "received": 0,
+            "partial": True,
+            "created": services.now(),
+            "guest": is_guest(request),
+        },
+    )
     return {"id": upload_id, "chunk_limit": CHUNK_LIMIT}
 
 
-@router.put("/uploads/{upload_id}", response_model=schemas.UploadProgress, tags=["uploads"])
+@router.put(
+    "/uploads/{upload_id}",
+    response_model=schemas.UploadProgress,
+    tags=["uploads"],
+)
 async def upload_chunk(upload_id: str, offset: int, request: Request):
     folder, record = upload_folder(upload_id, request)
     if not record.get("partial"):
@@ -291,7 +472,11 @@ async def upload_chunk(upload_id: str, offset: int, request: Request):
     return {"received": record["received"]}
 
 
-@router.post("/uploads/{upload_id}/finish", response_model=schemas.Upload, tags=["uploads"])
+@router.post(
+    "/uploads/{upload_id}/finish",
+    response_model=schemas.Upload,
+    tags=["uploads"],
+)
 def finish_upload(upload_id: str, request: Request):
     folder, record = upload_folder(upload_id, request)
     if not record.get("partial"):
@@ -315,13 +500,19 @@ def finish_upload(upload_id: str, request: Request):
     return public_upload(record)
 
 
-@router.get("/backgrounds", response_model=list[schemas.Background], tags=["uploads"])
+@router.get(
+    "/backgrounds", response_model=list[schemas.Background], tags=["uploads"]
+)
 def backgrounds(request: Request):
-    return [{"id": b["id"], "name": b["name"], "url": f"/media/upload/{b['id']}"} for b in services.list_backgrounds()
-            if b.get("guest") or not is_guest(request)]
+    return [
+        {"id": b["id"], "name": b["name"], "url": f"/media/upload/{b['id']}"}
+        for b in services.list_backgrounds()
+        if b.get("guest") or not is_guest(request)
+    ]
 
 
 # ---- renders ---------------------------------------------------------------------------------------
+
 
 def public_job(job):
     out = {k: v for k, v in job.items() if k != "audio_upload"}
@@ -352,12 +543,16 @@ def check_guest_render(body):
     voice = body.voice
     if not showcase.provider_allowed(voice.provider):
         bad("this voice is turned off for guests")
-    if voice.provider == "clone" and not any(v["id"] == voice.id and showcase.voice_visible(v)
-                                             for v in services.list_clones()):
+    if voice.provider == "clone" and not any(
+        v["id"] == voice.id and showcase.voice_visible(v)
+        for v in services.list_clones()
+    ):
         bad("unknown voice")
     limit = showcase.config()["max_script_chars"]
     if voice.provider != "upload" and len(body.text) > limit:
-        bad(f"guests can use up to {limit:,} characters (about {limit // 15} s of speech)")
+        bad(
+            f"guests can use up to {limit:,} characters (about {limit // 15} s of speech)"
+        )
 
 
 @router.post("/renders", response_model=schemas.Render, tags=["renders"])
@@ -368,12 +563,16 @@ def create_render(body: schemas.RenderCreate, request: Request):
     job_request = body.model_dump() | {"guest": guest}
     voice = body.voice
     if voice.provider == "upload":
-        job_request["audio_upload"] = own_upload(request, body.audio_upload, "audio", "upload the audio first")["path"]
+        job_request["audio_upload"] = own_upload(
+            request, body.audio_upload, "audio", "upload the audio first"
+        )["path"]
     else:
         if not body.text.strip():
             bad("write something for the avatar to say")
         if len(body.text) > MAX_SCRIPT_CHARS:
-            bad(f"keep the script under {MAX_SCRIPT_CHARS:,} characters (about 5 minutes of speech)")
+            bad(
+                f"keep the script under {MAX_SCRIPT_CHARS:,} characters (about 5 minutes of speech)"
+            )
         if voice.provider == "clone":
             try:
                 if steps.clone_profile(voice.id or "").get("state") != "ready":
@@ -382,10 +581,23 @@ def create_render(body: schemas.RenderCreate, request: Request):
                 bad(error)
     background = job_request["background"]
     if background["type"] == "image":
-        record = own_upload(request, background.get("upload"), "background", "unknown background image")
-        background = {"type": "image", "upload": record["id"], "path": record["path"]}
-    job_request["background"] = {k: v for k, v in background.items() if v is not None}
-    job_request["voice"] = {k: v for k, v in job_request["voice"].items() if v is not None}
+        record = own_upload(
+            request,
+            background.get("upload"),
+            "background",
+            "unknown background image",
+        )
+        background = {
+            "type": "image",
+            "upload": record["id"],
+            "path": record["path"],
+        }
+    job_request["background"] = {
+        k: v for k, v in background.items() if v is not None
+    }
+    job_request["voice"] = {
+        k: v for k, v in job_request["voice"].items() if v is not None
+    }
     try:
         return public_job(renders().submit(job_request))
     except ValueError as error:
@@ -395,14 +607,21 @@ def create_render(body: schemas.RenderCreate, request: Request):
 @router.get("/renders", response_model=list[schemas.Render], tags=["renders"])
 def list_renders(request: Request):
     jobs = renders().list()
-    return [public_job(j) for j in (showcase.renders(jobs) if is_guest(request) else jobs)]
+    return [
+        public_job(j)
+        for j in (showcase.renders(jobs) if is_guest(request) else jobs)
+    ]
 
 
-@router.get("/renders/{job_id}", response_model=schemas.Render, tags=["renders"])
+@router.get(
+    "/renders/{job_id}", response_model=schemas.Render, tags=["renders"]
+)
 def get_render(job_id: str, request: Request):
     job = job_or_404(job_id, request)
     if is_guest(request) and not job.get("guest"):
-        job = next((j for j in showcase.renders([job])), job)  # apply the example's title
+        job = next(
+            (j for j in showcase.renders([job])), job
+        )  # apply the example's title
     return public_job(job)
 
 
@@ -416,7 +635,9 @@ def delete_render(job_id: str, request: Request):
     return {"ok": True}
 
 
-@router.post("/renders/{job_id}/retry", response_model=schemas.Render, tags=["renders"])
+@router.post(
+    "/renders/{job_id}/retry", response_model=schemas.Render, tags=["renders"]
+)
 def retry_render(job_id: str, request: Request):
     guest_may_change(request, job_or_404(job_id, request))
     try:
@@ -425,7 +646,9 @@ def retry_render(job_id: str, request: Request):
         bad(error)
 
 
-@router.post("/renders/{job_id}/publish", response_model=schemas.Render, tags=["renders"])
+@router.post(
+    "/renders/{job_id}/publish", response_model=schemas.Render, tags=["renders"]
+)
 def publish(job_id: str, body: schemas.PublishRequest, request: Request):
     """Give the render a public share page at /watch/<slug> (no access key needed to watch)."""
     job = job_or_404(job_id, request)
@@ -433,17 +656,24 @@ def publish(job_id: str, body: schemas.PublishRequest, request: Request):
     if job["state"] != "done":
         bad("render is not finished")
     title = (body.title or job["title"]).strip()[:120]
-    slug = job.get("published") or f"{core.slugify(title, 'video')}-{job_id[-4:]}"
+    slug = (
+        job.get("published") or f"{core.slugify(title, 'video')}-{job_id[-4:]}"
+    )
     return public_job(renders().update(job_id, published=slug, title=title))
 
 
-@router.post("/renders/{job_id}/unpublish", response_model=schemas.Render, tags=["renders"])
+@router.post(
+    "/renders/{job_id}/unpublish",
+    response_model=schemas.Render,
+    tags=["renders"],
+)
 def unpublish(job_id: str, request: Request):
     guest_may_change(request, job_or_404(job_id, request))
     return public_job(renders().update(job_id, published=None))
 
 
 # ---- training --------------------------------------------------------------------------------------
+
 
 def public_training(avatar):
     return {k: v for k, v in avatar.items() if k != "uploads"}
@@ -463,32 +693,56 @@ def create_training(body: schemas.TrainingCreate, request: Request):
     if is_guest(request):
         bad(GUEST_NO_TRAINING, 403)
     try:
-        return public_training(trainer().create(body.name.strip() or "My avatar", body.uploads, body.consent))
+        return public_training(
+            trainer().create(
+                body.name.strip() or "My avatar", body.uploads, body.consent
+            )
+        )
     except (ValueError, KeyError) as error:
         bad(error)
 
 
-@router.get("/trainings", response_model=list[schemas.Training], tags=["training"])
+@router.get(
+    "/trainings", response_model=list[schemas.Training], tags=["training"]
+)
 def list_trainings(request: Request):
-    return [] if is_guest(request) else [public_training(a) for a in trainer().list()]
+    return (
+        []
+        if is_guest(request)
+        else [public_training(a) for a in trainer().list()]
+    )
 
 
-@router.get("/trainings/{avatar_id}", response_model=schemas.Training, tags=["training"])
+@router.get(
+    "/trainings/{avatar_id}", response_model=schemas.Training, tags=["training"]
+)
 def get_training(avatar_id: str, request: Request):
     return public_training(training_or_404(avatar_id, request))
 
 
-@router.post("/trainings/{avatar_id}/approve", response_model=schemas.Training, tags=["training"])
-def approve_training(avatar_id: str, body: schemas.TrainingApprove, request: Request):
+@router.post(
+    "/trainings/{avatar_id}/approve",
+    response_model=schemas.Training,
+    tags=["training"],
+)
+def approve_training(
+    avatar_id: str, body: schemas.TrainingApprove, request: Request
+):
     training_or_404(avatar_id, request)
     try:
-        trainer().approve(avatar_id, [c.model_dump() for c in body.crops], body.features)
+        trainer().approve(
+            avatar_id, [c.model_dump() for c in body.crops], body.features
+        )
     except (ValueError, KeyError, subprocess.CalledProcessError) as error:
         bad(error)
     return public_training(trainer().status(avatar_id))
 
 
-@router.post("/trainings/{avatar_id}/retry", response_model=schemas.Training, tags=["training"])
+@router.post(
+    "/trainings/{avatar_id}/retry",
+    response_model=schemas.Training,
+    tags=["training"],
+)
 def retry_training(avatar_id: str, request: Request):
     training_or_404(avatar_id, request)
     try:
@@ -498,10 +752,18 @@ def retry_training(avatar_id: str, request: Request):
     return public_training(trainer().status(avatar_id))
 
 
-@router.delete("/trainings/{avatar_id}", response_model=schemas.Ok, tags=["training"])
+@router.delete(
+    "/trainings/{avatar_id}", response_model=schemas.Ok, tags=["training"]
+)
 def discard_training(avatar_id: str, request: Request):
     avatar = training_or_404(avatar_id, request)
-    if avatar["state"] not in ("review", "failed") or avatar.get("active") or avatar.get("ready_features"):
-        bad("only an avatar that is in review or failed without a trained model can be discarded")
+    if (
+        avatar["state"] not in ("review", "failed")
+        or avatar.get("active")
+        or avatar.get("ready_features")
+    ):
+        bad(
+            "only an avatar that is in review or failed without a trained model can be discarded"
+        )
     shutil.rmtree(trainer().path(avatar_id))
     return {"ok": True}

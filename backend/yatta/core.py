@@ -3,7 +3,6 @@
 import difflib
 import json
 import math
-import os
 import re
 from pathlib import Path
 
@@ -19,11 +18,17 @@ FEATURES = {
     "clip": ("Video clip", 0, "No trained model"),
     "latentsync": ("Video clip", 0, "No trained model"),
     "deepspeech": ("DeepSpeech", 29, "Upstream default; English-only, 2017"),
-    "esperanto": ("wav2vec2 · Esperanto", 44, "Best lip sync in experiment 006"),
+    "esperanto": (
+        "wav2vec2 · Esperanto",
+        44,
+        "Best lip sync in experiment 006",
+    ),
     "hubert": ("HuBERT large", 1024, "Close second in experiment 006"),
     "whisper": ("Whisper small", 768, "Weakest lip sync in experiment 006"),
 }
-PROGRESS = re.compile(r"Training progress:\s*(\d+)%\|[^|]*\|\s*(\d+)/(\d+)\s*\[([0-9:]+)<([0-9:?]+)")
+PROGRESS = re.compile(
+    r"Training progress:\s*(\d+)%\|[^|]*\|\s*(\d+)/(\d+)\s*\[([0-9:]+)<([0-9:?]+)"
+)
 LOG_LINE = re.compile(r"^(\d{4}-\d\d-\d\dT[0-9:.+-]+)\s+(.*)$")
 
 
@@ -81,8 +86,13 @@ def estimate_seconds(text, words_per_second=2.6):
 def foreign_processes(processes, roots=(str(ROOT),)):
     """Filter (pid, cmdline, cwd) GPU processes to those that belong to none of ``roots`` (this project's folders)."""
     roots = (roots,) if isinstance(roots, (str, Path)) else roots
+
     def own(p):
-        return any(str(r) in (p[1] or "") or (p[2] or "").startswith(str(r)) for r in roots)
+        return any(
+            str(r) in (p[1] or "") or (p[2] or "").startswith(str(r))
+            for r in roots
+        )
+
     return [p for p in processes if not own(p)]
 
 
@@ -90,7 +100,9 @@ def config_iterations(config_text):
     """(coarse_iterations, iterations) from a training config's source text."""
     coarse = re.search(r"coarse_iterations\s*=\s*(\d+)", config_text)
     fine = re.search(r"(?<!coarse_)\biterations\s*=\s*(\d+)", config_text)
-    return int(coarse.group(1)) if coarse else 7999, int(fine.group(1)) if fine else 10000
+    return int(coarse.group(1)) if coarse else 7999, int(
+        fine.group(1)
+    ) if fine else 10000
 
 
 def training_progress(log_text, coarse_total=7999, fine_total=10000):
@@ -103,9 +115,15 @@ def training_progress(log_text, coarse_total=7999, fine_total=10000):
     percent, it, total, elapsed, remaining = last.groups()
     fine = int(total) == fine_total and fine_total != coarse_total
     done = (coarse_total if fine else 0) + int(it)
-    return {"stage": "fine" if fine else "coarse", "iteration": int(it), "total": int(total),
-            "percent": int(percent), "overall": round(100 * done / (coarse_total + fine_total)),
-            "elapsed": elapsed, "remaining": remaining}
+    return {
+        "stage": "fine" if fine else "coarse",
+        "iteration": int(it),
+        "total": int(total),
+        "percent": int(percent),
+        "overall": round(100 * done / (coarse_total + fine_total)),
+        "elapsed": elapsed,
+        "remaining": remaining,
+    }
 
 
 def log_events(log_text):
@@ -125,8 +143,11 @@ def resolve(path, root=ROOT):
 
 def final_iteration(model):
     """Highest saved iteration in <model>/point_cloud/iteration_N with a point cloud, or None."""
-    found = [int(p.parent.name.split("_")[1]) for p in Path(model).glob("point_cloud/iteration_*/point_cloud.ply")
-             if p.parent.name.split("_")[1].isdigit()]
+    found = [
+        int(p.parent.name.split("_")[1])
+        for p in Path(model).glob("point_cloud/iteration_*/point_cloud.ply")
+        if p.parent.name.split("_")[1].isdigit()
+    ]
     return max(found) if found else None
 
 
@@ -140,11 +161,22 @@ def load_registry(path, root=ROOT):
             iteration = final_iteration(model)
             if iteration is None:
                 continue
-            variants.append({**variant, "iteration": iteration, "model": str(model), "data": str(resolve(variant["data"], root)),
-                             "config": str(resolve(variant["config"], root)),
-                             "preview": str(resolve(variant["preview"], root)) if variant.get("preview") else None})
+            variants.append(
+                {
+                    **variant,
+                    "iteration": iteration,
+                    "model": str(model),
+                    "data": str(resolve(variant["data"], root)),
+                    "config": str(resolve(variant["config"], root)),
+                    "preview": str(resolve(variant["preview"], root))
+                    if variant.get("preview")
+                    else None,
+                }
+            )
         if variants:
-            avatars.append({**avatar, "variants": variants, "source": "experiment"})
+            avatars.append(
+                {**avatar, "variants": variants, "source": "experiment"}
+            )
     return avatars
 
 
@@ -161,13 +193,29 @@ def studio_variants(avatar_dir, features):
         if (run / "eval.json").is_file():
             report = json.loads((run / "eval.json").read_text())
             face = report.get("face_region", {})
-            metrics = {"face_psnr": round(face.get("psnr", {}).get("mean", 0), 2),
-                       "face_lpips": round(face.get("lpips", {}).get("mean", 0), 3)}
-        data = avatar_dir / "data" / ("identity" if feature == "deepspeech" else feature)
-        variants.append({"feature": feature, "run": feature, "iteration": iteration, "model": str(run / "model"), "data": str(data),
-                         "config": str(run / "config.py"),
-                         "preview": str(run / "preview.mp4") if (run / "preview.mp4").is_file() else None,
-                         "metrics": metrics})
+            metrics = {
+                "face_psnr": round(face.get("psnr", {}).get("mean", 0), 2),
+                "face_lpips": round(face.get("lpips", {}).get("mean", 0), 3),
+            }
+        data = (
+            avatar_dir
+            / "data"
+            / ("identity" if feature == "deepspeech" else feature)
+        )
+        variants.append(
+            {
+                "feature": feature,
+                "run": feature,
+                "iteration": iteration,
+                "model": str(run / "model"),
+                "data": str(data),
+                "config": str(run / "config.py"),
+                "preview": str(run / "preview.mp4")
+                if (run / "preview.mp4").is_file()
+                else None,
+                "metrics": metrics,
+            }
+        )
     return variants
 
 
@@ -190,9 +238,25 @@ def load_quick_avatars(data=DATA):
         clip = manifest.parent / "clip.mp4"
         if quick.get("state") != "ready" or not clip.is_file():
             continue
-        avatars.append({"id": quick["id"], "name": quick["name"], "edition": "", "summary": quick.get("summary", ""),
-                        "default_feature": "clip", "source": "quick", "guest": bool(quick.get("guest")),
-                        "variants": [{"feature": "clip", "base": str(clip), "preview": str(clip), "metrics": {}}]})
+        avatars.append(
+            {
+                "id": quick["id"],
+                "name": quick["name"],
+                "edition": "",
+                "summary": quick.get("summary", ""),
+                "default_feature": "clip",
+                "source": "quick",
+                "guest": bool(quick.get("guest")),
+                "variants": [
+                    {
+                        "feature": "clip",
+                        "base": str(clip),
+                        "preview": str(clip),
+                        "metrics": {},
+                    }
+                ],
+            }
+        )
     return avatars
 
 
@@ -208,8 +272,14 @@ def split_at_pauses(silences, total, max_len=14.5, min_len=5.2):
         remaining = total - start
         target = start + remaining / math.ceil(remaining / max_len)
         cuts = [(a + b) / 2 for a, b in silences]
-        cuts = [c for c in cuts if start + min_len <= c <= start + max_len and total - c >= min_len]
-        cut = round(min(cuts, key=lambda c: abs(c - target)) if cuts else target, 3)
+        cuts = [
+            c
+            for c in cuts
+            if start + min_len <= c <= start + max_len and total - c >= min_len
+        ]
+        cut = round(
+            min(cuts, key=lambda c: abs(c - target)) if cuts else target, 3
+        )
         pieces.append((start, cut))
         start = cut
     pieces.append((start, round(total, 3)))
@@ -226,10 +296,22 @@ def split_words(words, total, max_len=13.0, min_len=5.2):
     gaps = [(words[i][1], words[i + 1][0]) for i in range(len(words) - 1)]
     pieces = []
     for start, end in split_at_pauses(gaps, total, max_len, min_len):
-        inside = [i for i, w in enumerate(words)
-                  if start <= (w[0] + w[1]) / 2 < end or (end == total and (w[0] + w[1]) / 2 >= end)]
+        inside = [
+            i
+            for i, w in enumerate(words)
+            if start <= (w[0] + w[1]) / 2 < end
+            or (end == total and (w[0] + w[1]) / 2 >= end)
+        ]
         if inside:
-            pieces.append((start, end, " ".join(words[i][2] for i in inside).strip(), inside[0], inside[-1] + 1))
+            pieces.append(
+                (
+                    start,
+                    end,
+                    " ".join(words[i][2] for i in inside).strip(),
+                    inside[0],
+                    inside[-1] + 1,
+                )
+            )
     return pieces
 
 
@@ -241,7 +323,9 @@ def script_pieces(script, heard, starts):
     """
     tokens = script.split()
     norm = lambda word: re.sub(r"[^\w']", "", word.lower())
-    matcher = difflib.SequenceMatcher(a=[norm(w) for w in heard], b=[norm(t) for t in tokens], autojunk=False)
+    matcher = difflib.SequenceMatcher(
+        a=[norm(w) for w in heard], b=[norm(t) for t in tokens], autojunk=False
+    )
     mapping = {}
     for block in matcher.get_matching_blocks():
         for k in range(block.size):
@@ -267,15 +351,24 @@ def word_error_rate(reference, heard):
     for i in range(1, len(ref) + 1):
         previous, row[0] = row[0], i
         for j in range(1, len(hyp) + 1):
-            previous, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, previous + (ref[i - 1] != hyp[j - 1]))
+            previous, row[j] = (
+                row[j],
+                min(
+                    row[j] + 1,
+                    row[j - 1] + 1,
+                    previous + (ref[i - 1] != hyp[j - 1]),
+                ),
+            )
     return row[len(hyp)] / len(ref)
 
 
 def generation_size(width, height, megapixels=0.4, multiple=32):
     """(w, h) with the photo's aspect ratio, about ``megapixels`` in area, both multiples of ``multiple``."""
     scale = math.sqrt(megapixels * 1e6 / (width * height))
-    return (max(multiple, round(width * scale / multiple) * multiple),
-            max(multiple, round(height * scale / multiple) * multiple))
+    return (
+        max(multiple, round(width * scale / multiple) * multiple),
+        max(multiple, round(height * scale / multiple) * multiple),
+    )
 
 
 def parse_silences(text):

@@ -10,7 +10,10 @@ from yatta.engines.latentsync import LatentSync
 from yatta.engines.longcat import LongCat
 from yatta.engines.minimax_h3 import MiniMaxH3
 
-ENGINES = {engine.id: engine for engine in (LatentSync(), MiniMaxH3(), LongCat(), GaussianTalker())}  # picker order
+ENGINES = {
+    engine.id: engine
+    for engine in (LatentSync(), MiniMaxH3(), LongCat(), GaussianTalker())
+}  # picker order
 
 
 def get(engine_id):
@@ -24,4 +27,8 @@ def info():
 
 def for_avatar(avatar):
     """Ids of the installed engines that can render this avatar."""
-    return [engine.id for engine in ENGINES.values() if engine.available() and engine.supports(avatar)]
+    return [
+        engine.id
+        for engine in ENGINES.values()
+        if engine.available() and engine.supports(avatar)
+    ]

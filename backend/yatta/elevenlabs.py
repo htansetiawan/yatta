@@ -36,13 +36,17 @@ def parse_env_key(text):
     for line in text.splitlines():
         line = line.strip()
         if line.startswith("export "):
-            line = line[len("export "):]
+            line = line[len("export ") :]
         if "=" in line and not line.startswith("#"):
             name, value = line.split("=", 1)
             entries[name.strip()] = value.strip().strip("'\"")
     if entries.get("ELEVENLABS_API_KEY"):
         return entries["ELEVENLABS_API_KEY"]
-    keys = [value for name, value in entries.items() if name.upper().endswith("KEY") and value]
+    keys = [
+        value
+        for name, value in entries.items()
+        if name.upper().endswith("KEY") and value
+    ]
     return keys[0] if len(keys) == 1 else None
 
 
@@ -73,10 +77,16 @@ def request(key, url, body=None):
     data = None if body is None else json.dumps(body).encode()
     headers = {"xi-api-key": key, "Content-Type": "application/json"}
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers), timeout=120) as response:
+        with urllib.request.urlopen(
+            urllib.request.Request(url, data=data, headers=headers), timeout=120
+        ) as response:
             return response.read()
-    except urllib.error.HTTPError as error:  # the body says why (invalid key, missing permission, quota)
-        raise SystemExit(f"ElevenLabs HTTP {error.code} for {url.split('?')[0]}: {error.read().decode(errors='replace')[:500]}")
+    except (
+        urllib.error.HTTPError
+    ) as error:  # the body says why (invalid key, missing permission, quota)
+        raise SystemExit(
+            f"ElevenLabs HTTP {error.code} for {url.split('?')[0]}: {error.read().decode(errors='replace')[:500]}"
+        )
 
 
 def main():
@@ -89,20 +99,42 @@ def main():
     args = parser.parse_args()
     key = read_api_key()
     if not key:
-        parser.error(f"set ELEVENLABS_API_KEY or put the key in {KEY_FILE} or {ENV_FILE}")
+        parser.error(
+            f"set ELEVENLABS_API_KEY or put the key in {KEY_FILE} or {ENV_FILE}"
+        )
     if args.list_voices:
         for voice in json.loads(request(key, f"{API}/voices"))["voices"]:
             labels = voice.get("labels") or {}
-            print(json.dumps({"voice_id": voice["voice_id"], "name": voice["name"],
-                              "category": voice.get("category"), **labels}))
+            print(
+                json.dumps(
+                    {
+                        "voice_id": voice["voice_id"],
+                        "name": voice["name"],
+                        "category": voice.get("category"),
+                        **labels,
+                    }
+                )
+            )
         return
     if not (args.voice and args.text and args.output):
         parser.error("--voice, --text and --output are required")
-    pcm = request(key, f"{API}/text-to-speech/{args.voice}?output_format=pcm_{RATE}",
-                  {"text": args.text, "model_id": args.model})
+    pcm = request(
+        key,
+        f"{API}/text-to-speech/{args.voice}?output_format=pcm_{RATE}",
+        {"text": args.text, "model_id": args.model},
+    )
     seconds = write_wav(pcm, args.output)
-    print(json.dumps({"voice": args.voice, "model": args.model, "text": args.text,
-                      "output": str(args.output), "seconds": round(seconds, 3)}))
+    print(
+        json.dumps(
+            {
+                "voice": args.voice,
+                "model": args.model,
+                "text": args.text,
+                "output": str(args.output),
+                "seconds": round(seconds, 3),
+            }
+        )
+    )
 
 
 if __name__ == "__main__":

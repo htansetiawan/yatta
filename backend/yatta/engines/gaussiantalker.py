@@ -28,7 +28,14 @@ ROOT = settings.gaussian_talker
 PY = settings.gt_python
 DEEPSPEECH_PY = settings.deepspeech_python
 SPEECHFEAT_PY = settings.speechfeat_python
-OWN_FILES = {"bc.jpg", "transforms_val.json", "transforms_train.json", "track_params.pt", "speech.wav", "speech.npy"}
+OWN_FILES = {
+    "bc.jpg",
+    "transforms_val.json",
+    "transforms_train.json",
+    "track_params.pt",
+    "speech.wav",
+    "speech.npy",
+}
 SLIM = core.DATA / "cache" / "slim"
 
 
@@ -54,48 +61,110 @@ class GaussianTalker(Engine):
     def prepare(self, job):
         job.status("features", "Reading the speech")
         data = job.dir / "data"
-        frames = extract_features(job.variant["feature"], job.speech, data / "speech.npy", job.log)
+        frames = extract_features(
+            job.variant["feature"], job.speech, data / "speech.npy", job.log
+        )
         make_dataset(job.variant["data"], data, frames, job.log)
-        make_background(job.background, Path(job.variant["data"]) / "bc.jpg", data / "bc.jpg", job.log)
+        make_background(
+            job.background,
+            Path(job.variant["data"]) / "bc.jpg",
+            data / "bc.jpg",
+            job.log,
+        )
         job.frames = frames
 
     def render(self, job):
-        job.status("rendering", f"Rendering {job.frames} frames", frames=job.frames)
+        job.status(
+            "rendering", f"Rendering {job.frames} frames", frames=job.frames
+        )
         return render(job.dir, job.variant, job.log)
 
     def cleanup(self, job, output):
-        shutil.rmtree(job.dir / "render" / "model" / "custom", ignore_errors=True)
+        shutil.rmtree(
+            job.dir / "render" / "model" / "custom", ignore_errors=True
+        )
 
 
 def extract_features(feature, wav, out_npy, log):
     if feature == "deepspeech":
-        steps.run([DEEPSPEECH_PY, ROOT / "scripts/extract_deepspeech.py", "--wav", wav, "--output", out_npy], log)
+        steps.run(
+            [
+                DEEPSPEECH_PY,
+                ROOT / "scripts/extract_deepspeech.py",
+                "--wav",
+                wav,
+                "--output",
+                out_npy,
+            ],
+            log,
+        )
     elif feature in core.FEATURES and core.FEATURES[feature][1]:
-        steps.run([SPEECHFEAT_PY, ROOT / "scripts/extract_speech_features.py", "--model", feature, "--wav", wav,
-                   "--output", out_npy], log)
+        steps.run(
+            [
+                SPEECHFEAT_PY,
+                ROOT / "scripts/extract_speech_features.py",
+                "--model",
+                feature,
+                "--wav",
+                wav,
+                "--output",
+                out_npy,
+            ],
+            log,
+        )
     else:
         raise steps.StepError(f"unknown speech features {feature}")
     shape = core.npy_shape(out_npy)
     expected = core.FEATURES[feature][1]
     if len(shape) != 3 or shape[2] != expected:
-        raise steps.StepError(f"features {shape} do not match {feature} ({expected} channels)")
+        raise steps.StepError(
+            f"features {shape} do not match {feature} ({expected} channels)"
+        )
     return shape[0]
 
 
 def make_background(spec, reference_bc, out_jpg, log):
-    """spec = {"type": "original"} | {"type": "color", "value": "#rrggbb"} | {"type": "image", "path": ...}."""
+    """Spec = {"type": "original"} | {"type": "color", "value": "#rrggbb"} | {"type": "image", "path": ...}."""
     width, height = steps.image_size(reference_bc)
     kind = spec.get("type", "original")
     if kind == "original":
         shutil.copyfile(reference_bc, out_jpg)
     elif kind == "color":
         value = spec.get("value", "#ffffff").lstrip("#")
-        if len(value) != 6 or any(c not in "0123456789abcdefABCDEF" for c in value):
+        if len(value) != 6 or any(
+            c not in "0123456789abcdefABCDEF" for c in value
+        ):
             raise steps.StepError(f"bad colour {spec.get('value')}")
-        steps.ffmpeg(["-f", "lavfi", "-i", f"color=c=0x{value}:s={width}x{height}", "-frames:v", "1", "-q:v", "2", out_jpg], log)
+        steps.ffmpeg(
+            [
+                "-f",
+                "lavfi",
+                "-i",
+                f"color=c=0x{value}:s={width}x{height}",
+                "-frames:v",
+                "1",
+                "-q:v",
+                "2",
+                out_jpg,
+            ],
+            log,
+        )
     elif kind == "image":
-        steps.ffmpeg(["-i", spec["path"], "-vf", f"scale={width}:{height}:force_original_aspect_ratio=increase,"
-                      f"crop={width}:{height},setsar=1", "-frames:v", "1", "-q:v", "2", out_jpg], log)
+        steps.ffmpeg(
+            [
+                "-i",
+                spec["path"],
+                "-vf",
+                f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+                f"crop={width}:{height},setsar=1",
+                "-frames:v",
+                "1",
+                "-q:v",
+                "2",
+                out_jpg,
+            ],
+            log,
+        )
     else:
         raise steps.StepError(f"unknown background type {kind}")
 
@@ -104,15 +173,26 @@ def slim_track_params(identity, log):
     """Cached copy of the identity's track_params.pt without per-frame mesh vertices."""
     source = (Path(identity) / "track_params.pt").resolve()
     stat = source.stat()
-    key = hashlib.sha1(f"{source}:{stat.st_size}:{stat.st_mtime_ns}".encode()).hexdigest()[:16]
+    key = hashlib.sha1(
+        f"{source}:{stat.st_size}:{stat.st_mtime_ns}".encode()
+    ).hexdigest()[:16]
     out = SLIM / key / "track_params.pt"
     if not out.is_file():
         out.parent.mkdir(parents=True, exist_ok=True)
         tmp = out.with_suffix(".tmp")
         # The reader averages "vertices" over frames for an initial point cloud (unused when rendering a trained
         # model), so keep that average as a single frame: the reader gets the same mean from 1/8619 of the data.
-        steps.run([PY, "-c", "import sys, torch; d = torch.load(sys.argv[1], weights_only=False); "
-                   "d['vertices'] = d['vertices'].mean(dim=0, keepdim=True); torch.save(d, sys.argv[2])", source, tmp], log)
+        steps.run(
+            [
+                PY,
+                "-c",
+                "import sys, torch; d = torch.load(sys.argv[1], weights_only=False); "
+                "d['vertices'] = d['vertices'].mean(dim=0, keepdim=True); torch.save(d, sys.argv[2])",
+                source,
+                tmp,
+            ],
+            log,
+        )
         os.replace(tmp, out)
         (out.parent / "source.txt").write_text(f"{source}\n")
     return out
@@ -152,11 +232,37 @@ def render(job_dir, variant, log):
     model = job_dir / "render" / "model"
     make_model(variant["model"], model)
     iteration = variant.get("iteration", 10000)
-    steps.run([PY, ROOT / "scripts/reproduce.py", "render", "--data", job_dir / "data", "--config", variant["config"],
-               "--model", model, "--iteration", str(iteration), "--batch", "8", "--audio", "speech",
-               "--report", job_dir / "render.json"], log,
-              env={"OMP_NUM_THREADS": "1", "PYTHONUNBUFFERED": "1", "GT_RENDER_LEAN": "1"})
-    mov = model / f"custom/ours_{iteration}/renders/render_custom_{iteration}iter_renders.mov"
+    steps.run(
+        [
+            PY,
+            ROOT / "scripts/reproduce.py",
+            "render",
+            "--data",
+            job_dir / "data",
+            "--config",
+            variant["config"],
+            "--model",
+            model,
+            "--iteration",
+            str(iteration),
+            "--batch",
+            "8",
+            "--audio",
+            "speech",
+            "--report",
+            job_dir / "render.json",
+        ],
+        log,
+        env={
+            "OMP_NUM_THREADS": "1",
+            "PYTHONUNBUFFERED": "1",
+            "GT_RENDER_LEAN": "1",
+        },
+    )
+    mov = (
+        model
+        / f"custom/ours_{iteration}/renders/render_custom_{iteration}iter_renders.mov"
+    )
     if not mov.is_file():
         raise steps.StepError(f"render produced no video; see {log}")
     return mov

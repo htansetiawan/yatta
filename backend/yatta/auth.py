@@ -43,11 +43,15 @@ def hash_password(password, salt=None):
 
 
 def verify_password(password, record):
-    digest = hashlib.scrypt(password.encode(), salt=bytes.fromhex(record["salt"]), **SCRYPT)
+    digest = hashlib.scrypt(
+        password.encode(), salt=bytes.fromhex(record["salt"]), **SCRYPT
+    )
     return hmac.compare_digest(digest.hex(), record["hash"])
 
 
-def make_token(secret, now=None, lifetime=SESSION_SECONDS, role=OWNER, scope=""):
+def make_token(
+    secret, now=None, lifetime=SESSION_SECONDS, role=OWNER, scope=""
+):
     """Sign a session that expires after ``lifetime`` seconds.
 
     Owner tokens are ``<expires>.<signature>``. Guest tokens are ``<expires>.guest.<signature>`` and also sign
@@ -56,7 +60,9 @@ def make_token(secret, now=None, lifetime=SESSION_SECONDS, role=OWNER, scope="")
     expires = int((now or time.time()) + lifetime)
     head = str(expires) if role == OWNER else f"{expires}.{role}"
     message = head if role == OWNER else f"{head}.{scope}"
-    signature = hmac.new(bytes.fromhex(secret), message.encode(), hashlib.sha256).digest()
+    signature = hmac.new(
+        bytes.fromhex(secret), message.encode(), hashlib.sha256
+    ).digest()
     return f"{head}.{base64.urlsafe_b64encode(signature).decode().rstrip('=')}"
 
 
@@ -68,8 +74,15 @@ def verify_token(secret, token, now=None, guest_scope=None):
         role = role or OWNER
         if role not in (OWNER, GUEST) or (role == GUEST and not guest_scope):
             return None
-        expected = make_token(secret, now=int(expires) - SESSION_SECONDS, role=role, scope=guest_scope or "")
-        if hmac.compare_digest(expected, token) and int(expires) > (now or time.time()):
+        expected = make_token(
+            secret,
+            now=int(expires) - SESSION_SECONDS,
+            role=role,
+            scope=guest_scope or "",
+        )
+        if hmac.compare_digest(expected, token) and int(expires) > (
+            now or time.time()
+        ):
             return role
     except (ValueError, AttributeError):
         pass
@@ -90,7 +103,9 @@ def role_for_key(key, config):
 
 
 def client_id(request):
-    return request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?")
+    return request.headers.get("cf-connecting-ip") or (
+        request.client.host if request.client else "?"
+    )
 
 
 def session_role(request):
@@ -99,13 +114,28 @@ def session_role(request):
     token = request.cookies.get(COOKIE)
     if not (config and token):
         return None
-    return verify_token(config["secret"], token, guest_scope=guest_scope(config))
+    return verify_token(
+        config["secret"], token, guest_scope=guest_scope(config)
+    )
 
 
 def set_session(response, request, config, role=OWNER):
-    secure = (request.headers.get("host") or "").rsplit(":", 1)[0] not in ("localhost", "127.0.0.1")
-    token = make_token(config["secret"], role=role, scope=guest_scope(config) or "")
-    response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, httponly=True, samesite="lax", secure=secure, path="/")
+    secure = (request.headers.get("host") or "").rsplit(":", 1)[0] not in (
+        "localhost",
+        "127.0.0.1",
+    )
+    token = make_token(
+        config["secret"], role=role, scope=guest_scope(config) or ""
+    )
+    response.set_cookie(
+        COOKIE,
+        token,
+        max_age=SESSION_SECONDS,
+        httponly=True,
+        samesite="lax",
+        secure=secure,
+        path="/",
+    )
 
 
 def load(path=None):
@@ -127,7 +157,10 @@ def _write(config, path):
 
 def save_password(password, path=None):
     """Store a new owner key and a fresh secret, which signs every browser out and drops the guest key."""
-    _write({"password": hash_password(password), "secret": secrets.token_hex(32)}, path)
+    _write(
+        {"password": hash_password(password), "secret": secrets.token_hex(32)},
+        path,
+    )
 
 
 def save_guest_key(password, path=None):
@@ -149,7 +182,9 @@ class Throttle:
 
     def blocked(self, client, now=None):
         now = now or time.time()
-        recent = [t for t in self.failures.get(client, []) if now - t < self.window]
+        recent = [
+            t for t in self.failures.get(client, []) if now - t < self.window
+        ]
         self.failures[client] = recent
         return len(recent) >= self.limit
 
@@ -158,16 +193,28 @@ class Throttle:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Create or set the Yatta access keys.")
-    parser.add_argument("--key", help="use this key instead of a random one (8+ characters)")
+    parser = argparse.ArgumentParser(
+        description="Create or set the Yatta access keys."
+    )
+    parser.add_argument(
+        "--key", help="use this key instead of a random one (8+ characters)"
+    )
     parser.add_argument("--host", default=settings.canonical_host)
     role = parser.add_mutually_exclusive_group()
-    role.add_argument("--guest", action="store_true", help="set the guest key instead of the owner key")
-    role.add_argument("--no-guest", action="store_true", help="remove the guest key")
+    role.add_argument(
+        "--guest",
+        action="store_true",
+        help="set the guest key instead of the owner key",
+    )
+    role.add_argument(
+        "--no-guest", action="store_true", help="remove the guest key"
+    )
     args = parser.parse_args()
     if args.no_guest:
         save_guest_key(None)
-        print(f"Guest key removed (saved to {AUTH_FILE}; guests are signed out)")
+        print(
+            f"Guest key removed (saved to {AUTH_FILE}; guests are signed out)"
+        )
         return
     key = args.key or secrets.token_urlsafe(9)
     if len(key) < 8:
@@ -181,7 +228,9 @@ def main():
     else:
         save_password(key)
         note = "every browser is signed out"
-    print(f"{'Guest' if args.guest else 'Owner'} key: {key}\nLink: https://{args.host}/?key={key}\n(saved to {AUTH_FILE}; {note})")
+    print(
+        f"{'Guest' if args.guest else 'Owner'} key: {key}\nLink: https://{args.host}/?key={key}\n(saved to {AUTH_FILE}; {note})"
+    )
 
 
 if __name__ == "__main__":

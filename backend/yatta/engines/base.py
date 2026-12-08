@@ -2,9 +2,9 @@
 
 import hashlib
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Optional
 
 from yatta import core, steps
 
@@ -14,6 +14,7 @@ BASE_SECONDS = 30  # face clip of a trained avatar: the last 30 s of its video (
 @dataclass
 class RenderJob:
     """One render as an engine sees it."""
+
     id: str
     dir: Path
     avatar: dict
@@ -22,7 +23,9 @@ class RenderJob:
     seconds: float
     background: dict
     log: Path
-    status: Callable[..., None]  # status(state, detail, **fields) updates the job record
+    status: Callable[
+        ..., None
+    ]  # status(state, detail, **fields) updates the job record
     text: str = ""  # the script, when the speech was synthesized from one (empty for uploaded or recorded audio)
 
 
@@ -37,10 +40,12 @@ class Engine:
     name = ""  # picker title, e.g. "Realistic"
     model = ""  # the model behind it, e.g. "LatentSync 1.6"
     summary = ""  # one line under the title
-    badge: Optional[str] = None  # e.g. "Recommended", "Experimental"
+    badge: str | None = None  # e.g. "Recommended", "Experimental"
     needs = "clip"  # what the avatar provides: "clip" (video of the face), "photo" (a frame of it) or "trained"
     backgrounds = False  # can replace the background
-    speech_models = False  # offers the avatar's speech-feature variants (GaussianTalker)
+    speech_models = (
+        False  # offers the avatar's speech-feature variants (GaussianTalker)
+    )
     background_note = "Keeps the room from the recording."
     min_free_mib = 12000  # free GPU memory to wait for
     load_seconds = 0.0  # rough fixed cost per render (loading models)
@@ -62,7 +67,11 @@ class Engine:
     def speed(self):
         """Human estimate for the picker, e.g. '~2 min per 10 s of speech'."""
         per_ten = self.estimate(10)
-        return f"~{per_ten:.0f} s per 10 s of speech" if per_ten < 90 else f"~{per_ten / 60:.0f} min per 10 s of speech"
+        return (
+            f"~{per_ten:.0f} s per 10 s of speech"
+            if per_ten < 90
+            else f"~{per_ten / 60:.0f} min per 10 s of speech"
+        )
 
     def prepare(self, job: RenderJob):
         """CPU work before the render waits for the GPU (e.g. speech features)."""
@@ -77,13 +86,24 @@ class Engine:
             output.unlink(missing_ok=True)
 
     def info(self):
-        return {"id": self.id, "name": self.name, "model": self.model, "summary": self.summary, "badge": self.badge,
-                "needs": self.needs, "backgrounds": self.backgrounds, "speech_models": self.speech_models,
-                "background_note": self.background_note, "speed": self.speed(), "licence": self.licence,
-                "available": self.available()}
+        return {
+            "id": self.id,
+            "name": self.name,
+            "model": self.model,
+            "summary": self.summary,
+            "badge": self.badge,
+            "needs": self.needs,
+            "backgrounds": self.backgrounds,
+            "speech_models": self.speech_models,
+            "background_note": self.background_note,
+            "speed": self.speed(),
+            "licence": self.licence,
+            "available": self.available(),
+        }
 
 
 # ---- avatar inputs -----------------------------------------------------------------------------------
+
 
 def identity_video(identity):
     """A trained avatar's normalized video (henry.mp4 in experiments, video.mp4 in Yatta)."""
@@ -95,7 +115,9 @@ def identity_video(identity):
 
 def cache_key(source, extra):
     stat = Path(source).stat()
-    return hashlib.sha1(f"{source}:{stat.st_size}:{stat.st_mtime_ns}:{extra}".encode()).hexdigest()[:16]
+    return hashlib.sha1(
+        f"{source}:{stat.st_size}:{stat.st_mtime_ns}:{extra}".encode()
+    ).hexdigest()[:16]
 
 
 def face_clip(variant, log):
@@ -103,12 +125,32 @@ def face_clip(variant, log):
     if variant.get("base"):
         return Path(variant["base"])
     source = identity_video(variant["data"]).resolve()
-    out = core.DATA / "cache" / "latentsync" / f"{cache_key(source, BASE_SECONDS)}.mp4"  # shared with earlier renders
+    out = (
+        core.DATA
+        / "cache"
+        / "latentsync"
+        / f"{cache_key(source, BASE_SECONDS)}.mp4"
+    )  # shared with earlier renders
     if not out.is_file():
         out.parent.mkdir(parents=True, exist_ok=True)
         tmp = out.with_name(out.stem + ".tmp.mp4")
-        steps.ffmpeg(["-sseof", f"-{BASE_SECONDS}", "-i", source, "-an", "-c:v", "libx264", "-crf", "12",
-                      "-pix_fmt", "yuv420p", tmp], log)
+        steps.ffmpeg(
+            [
+                "-sseof",
+                f"-{BASE_SECONDS}",
+                "-i",
+                source,
+                "-an",
+                "-c:v",
+                "libx264",
+                "-crf",
+                "12",
+                "-pix_fmt",
+                "yuv420p",
+                tmp,
+            ],
+            log,
+        )
         os.replace(tmp, out)
     return out
 
