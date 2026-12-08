@@ -119,11 +119,27 @@ def session_role(request):
     )
 
 
-def set_session(response, request, config, role=OWNER):
-    secure = (request.headers.get("host") or "").rsplit(":", 1)[0] not in (
-        "localhost",
-        "127.0.0.1",
+def is_https(request) -> bool:
+    """Whether the browser reached us over HTTPS, directly or via a proxy.
+
+    Behind a Cloudflare tunnel or another reverse proxy the server itself sees
+    plain HTTP, so the proxy's headers decide.
+    """
+    headers = request.headers
+    return (
+        request.url.scheme == "https"
+        or headers.get("x-forwarded-proto", "").split(",")[0].strip() == "https"
+        or '"https"' in headers.get("cf-visitor", "")
     )
+
+
+def set_session(response, request, config, role=OWNER):
+    """Sets the signed session cookie for ``role`` on ``response``.
+
+    The cookie is marked Secure whenever the browser used HTTPS, so it still
+    works on a plain-HTTP address such as http://localhost or a LAN IP.
+    """
+    secure = is_https(request)
     token = make_token(
         config["secret"], role=role, scope=guest_scope(config) or ""
     )

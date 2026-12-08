@@ -21,6 +21,13 @@ CHUNK_LIMIT = (
     64 * 1024**2
 )  # Cloudflare rejects request bodies over 100 MB, so uploads arrive in chunks
 MAX_SCRIPT_CHARS = 5000  # about 5 minutes of speech
+# File types each upload kind accepts. Uploads are served back from this
+# domain, so anything a browser would run (HTML, SVG) must never get in.
+SUFFIXES = {
+    "video": {".mp4", ".mov", ".m4v", ".webm", ".mkv"},
+    "audio": {".wav", ".mp3", ".m4a", ".aac", ".ogg", ".oga", ".webm", ".flac"},
+    "background": {".jpg", ".jpeg", ".png", ".webp"},
+}
 state = {}  # "renders": RenderQueue, "trainer": Trainer, "throttle": auth.Throttle (set by the app factory)
 
 
@@ -401,6 +408,21 @@ def upload_folder(upload_id, request):
     return folder, record
 
 
+def is_image(path: str) -> bool:
+    """Whether the file starts like a JPEG, PNG or WebP image.
+
+    Checked by signature, not by name: ffprobe happily reads a text file as
+    a "tty" video, and a script saved as .png must never be served back.
+    """
+    with open(path, "rb") as handle:
+        head = handle.read(12)
+    return (
+        head.startswith(b"\xff\xd8\xff")
+        or head.startswith(b"\x89PNG\r\n\x1a\n")
+        or (head[:4] == b"RIFF" and head[8:12] == b"WEBP")
+    )
+
+
 def public_upload(record):
     return {
         k: v
@@ -423,13 +445,14 @@ def start_upload(body: schemas.UploadStart, request: Request):
             f"not enough disk space: keep {settings.min_free_gb:.0f} GB free for training after the upload",
             507,
         )
+    suffix = Path(body.name).suffix.lower()
+    if suffix not in SUFFIXES[body.kind]:
+        allowed = ", ".join(sorted(SUFFIXES[body.kind]))
+        bad(f"unsupported file type {suffix or '(none)'}; use {allowed}", 415)
     upload_id = services.new_id("u")
     folder = settings.data / "uploads" / upload_id
     folder.mkdir(parents=True)
-    safe = (
-        core.slugify(Path(body.name).stem, "file")
-        + Path(body.name).suffix.lower()[:8]
-    )
+    safe = core.slugify(Path(body.name).stem, "file") + suffix
     (folder / safe).touch()
     services.write_json(
         folder / "upload.json",
@@ -457,10 +480,14 @@ async def upload_chunk(upload_id: str, offset: int, request: Request):
     folder, record = upload_folder(upload_id, request)
     if not record.get("partial"):
         bad("upload already finished")
-    if offset != record["received"]:
+    # A client may resend a chunk whose reply it never saw, so any offset up to
+    # what has been stored is accepted; the file is cut back to it first.
+    if not 0 <= offset <= record["received"]:
         bad(f"expected offset {record['received']}", 409)
     received = 0
-    with open(record["path"], "ab") as out:
+    with open(record["path"], "r+b") as out:
+        out.seek(offset)
+        out.truncate()
         async for chunk in request.stream():
             received += len(chunk)
             if received > CHUNK_LIMIT or offset + received > record["size"]:
@@ -494,6 +521,9 @@ def finish_upload(upload_id: str, request: Request):
             shutil.rmtree(folder)
             bad("could not read this file as " + record["kind"])
         record["seconds"] = round(seconds, 2)
+    elif not is_image(record["path"]):
+        shutil.rmtree(folder)
+        bad("could not read this file as a JPEG, PNG or WebP image")
     record.pop("partial", None)
     record.pop("received", None)
     services.write_json(folder / "upload.json", record)

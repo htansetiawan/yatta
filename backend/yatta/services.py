@@ -5,7 +5,9 @@ State lives in JSON files under ``settings.data``; the API layer (``yatta.api``)
 
 import datetime
 import json
+import logging
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -19,6 +21,8 @@ from yatta.config import PACKAGE, settings
 from yatta.engines import gaussiantalker
 
 DATA = core.DATA
+CROP_SCRIPT = PACKAGE.parent / "scripts/select_crop.py"
+logger = logging.getLogger(__name__)
 TERMINAL = {"done", "failed", "cancelled"}
 MAX_RESTARTS = (
     2  # requeue a job interrupted by a restart at most this many times
@@ -33,9 +37,7 @@ def fmt_minutes(seconds):
 
 
 def now():
-    return datetime.datetime.now(datetime.UTC).isoformat(
-        timespec="seconds"
-    )
+    return datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
 
 
 def new_id(prefix):
@@ -177,7 +179,6 @@ class RenderQueue:
             "avatar_name": f"{avatar['name']} {avatar.get('edition', '')}".strip(),
             "feature": variant["feature"],
             "published": None,
-            "public": None,
             "engine": engine.id,
             "engine_name": engine.name,
             "engine_model": engine.model,
@@ -208,8 +209,8 @@ class RenderQueue:
         job = self.get(job_id)
         if job["state"] not in TERMINAL:
             raise ValueError("job is still running")
-        if job.get("public"):
-            raise ValueError("unpublish it from the public site first")
+        if job.get("published"):
+            raise ValueError("stop sharing this video before deleting it")
         shutil.rmtree(self.path(job_id))
 
     def start(self):
@@ -242,12 +243,17 @@ class RenderQueue:
 
     def loop(self):
         while True:
-            job = next_job(self.list())
-            if not job:
-                self.wake.wait(timeout=60)
-                self.wake.clear()
+            try:
+                job = next_job(self.list())
+                if job:
+                    self.process(job["id"])
+                    continue
+            except Exception:  # noqa: BLE001 - keep the worker alive
+                logger.exception("render worker error")
+                time.sleep(5)
                 continue
-            self.process(job["id"])
+            self.wake.wait(timeout=60)
+            self.wake.clear()
 
     def process(self, job_id):
         job_dir = self.path(job_id)
@@ -511,7 +517,7 @@ def prepare_quick(quick_id):
         steps.run(
             [
                 steps.PY,
-                core.ROOT / "scripts/select_crop.py",
+                CROP_SCRIPT,
                 "--source",
                 trimmed,
                 "--output",
@@ -671,7 +677,7 @@ class Trainer:
                 steps.run(
                     [
                         steps.PY,
-                        core.ROOT / "scripts/select_crop.py",
+                        CROP_SCRIPT,
                         "--source",
                         source,
                         "--output",
@@ -749,8 +755,10 @@ class Trainer:
         ]
         if not features:
             raise ValueError("choose at least one speech model")
+        if len(crops) != len(avatar["crops"]):
+            raise ValueError("review the crop of every video")
         sources = []
-        for proposal, crop in zip(avatar["crops"], crops):
+        for proposal, crop in zip(avatar["crops"], crops, strict=True):
             size = int(crop["size"])
             x = max(0, min(int(crop["x"]), proposal["width"] - size))
             y = max(0, min(int(crop["y"]), proposal["height"] - size))
@@ -772,7 +780,7 @@ class Trainer:
             approved=now(),
             crops=[
                 {**p, "x": c["x"], "y": c["y"], "size": c["size"]}
-                for p, c in zip(avatar["crops"], crops)
+                for p, c in zip(avatar["crops"], crops, strict=True)
             ],
         )
         self.save(avatar)
@@ -822,7 +830,8 @@ class Trainer:
                 f"--working-directory={settings.gaussian_talker}",
                 "/bin/bash",
                 "-c",
-                f"exec {PACKAGE}/training/train_avatar.sh {folder} > {log} 2>&1",
+                f"exec {shlex.quote(str(PACKAGE / 'training/train_avatar.sh'))}"
+                f" {shlex.quote(str(folder))} > {shlex.quote(str(log))} 2>&1",
             ],
             check=True,
             capture_output=True,

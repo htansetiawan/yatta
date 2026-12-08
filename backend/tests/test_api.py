@@ -2,6 +2,7 @@ import os
 import unittest
 
 from fastapi.testclient import TestClient
+from media import png_bytes
 
 from yatta import api, auth, services
 from yatta import app as yatta_app
@@ -97,7 +98,7 @@ class ApiTests(unittest.TestCase):
 
     def test_chunked_upload(self):
         c = self.signed_in()
-        data = os.urandom(300_000)
+        data = png_bytes(os.urandom(300_000))
         ticket = c.post(
             "/api/v1/uploads",
             json={"kind": "background", "name": "sky.png", "size": len(data)},
@@ -109,14 +110,19 @@ class ApiTests(unittest.TestCase):
             headers=WRITE,
         )
         self.assertEqual(r1.json(), {"received": 200_000})
-        self.assertEqual(
-            c.put(
-                f"/api/v1/uploads/{ticket['id']}?offset=5",
-                content=b"x",
-                headers=WRITE,
-            ).status_code,
-            409,
+        skip_ahead = c.put(
+            f"/api/v1/uploads/{ticket['id']}?offset=250000",
+            content=b"x",
+            headers=WRITE,
         )
+        self.assertEqual(skip_ahead.status_code, 409)
+        # A client that never saw the reply resends the same chunk.
+        resent = c.put(
+            f"/api/v1/uploads/{ticket['id']}?offset=0",
+            content=data[:200_000],
+            headers=WRITE,
+        )
+        self.assertEqual(resent.json(), {"received": 200_000})
         c.put(
             f"/api/v1/uploads/{ticket['id']}?offset=200000",
             content=data[200_000:],
@@ -126,10 +132,65 @@ class ApiTests(unittest.TestCase):
             f"/api/v1/uploads/{ticket['id']}/finish", headers=WRITE
         ).json()
         self.assertEqual((done["size"], "path" in done), (len(data), False))
+        stored = services.get_upload(ticket["id"])["path"]
+        with open(stored, "rb") as handle:
+            self.assertEqual(handle.read(), data)
         self.assertEqual(
             [b["id"] for b in c.get("/api/v1/backgrounds").json()],
             [ticket["id"]],
         )
+
+    def test_uploads_refuse_files_a_browser_would_run(self):
+        c = self.signed_in()
+        for name in ("page.html", "logo.svg", "noext"):
+            r = c.post(
+                "/api/v1/uploads",
+                json={"kind": "background", "name": name, "size": 10},
+                headers=WRITE,
+            )
+            self.assertEqual(r.status_code, 415, name)
+        fake = b"<script>alert(1)</script>"
+        ticket = c.post(
+            "/api/v1/uploads",
+            json={"kind": "background", "name": "fake.png", "size": len(fake)},
+            headers=WRITE,
+        ).json()
+        c.put(
+            f"/api/v1/uploads/{ticket['id']}?offset=0",
+            content=fake,
+            headers=WRITE,
+        )
+        r = c.post(f"/api/v1/uploads/{ticket['id']}/finish", headers=WRITE)
+        self.assertEqual(r.status_code, 400)
+
+    def test_upload_finish_needs_every_byte(self):
+        c = self.signed_in()
+        ticket = c.post(
+            "/api/v1/uploads",
+            json={"kind": "background", "name": "a.png", "size": 100},
+            headers=WRITE,
+        ).json()
+        c.put(
+            f"/api/v1/uploads/{ticket['id']}?offset=0",
+            content=b"x" * 40,
+            headers=WRITE,
+        )
+        r = c.post(f"/api/v1/uploads/{ticket['id']}/finish", headers=WRITE)
+        self.assertIn("received 40 of 100", r.json()["detail"])
+        too_big = c.put(
+            f"/api/v1/uploads/{ticket['id']}?offset=40",
+            content=b"x" * 61,
+            headers=WRITE,
+        )
+        self.assertEqual(too_big.status_code, 413)
+
+    def test_cookie_is_secure_only_over_https(self):
+        r = client().post("/api/v1/session", json={"key": KEY}, headers=WRITE)
+        self.assertIn("secure", r.headers["set-cookie"].lower())
+        plain = TestClient(
+            yatta_app.create_app(), base_url="http://localhost:8790"
+        ).post("/api/v1/session", json={"key": KEY}, headers=WRITE)
+        self.assertNotIn("secure", plain.headers["set-cookie"].lower())
 
     def test_publish_makes_a_public_share_page(self):
         job_dir = settings.data / "renders" / "r-test-0001"

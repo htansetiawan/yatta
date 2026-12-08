@@ -1,4 +1,4 @@
-"""The guest key: a reviewer sees the curated showcase and only changes what guests made."""
+"""The guest key: reviewers see the showcase and change only guests' items."""
 
 import json
 import shutil
@@ -6,6 +6,7 @@ import unittest
 from unittest import mock
 
 from fastapi.testclient import TestClient
+from media import png_bytes
 
 from yatta import api, auth, services, showcase
 from yatta import app as yatta_app
@@ -15,6 +16,7 @@ OWNER_KEY = "owner-key-123"
 GUEST_KEY = "guest-key-456"
 HOST = "yatta.example.com"
 WRITE = {"X-Yatta": "1"}
+PNG = png_bytes()
 
 
 def client():
@@ -213,6 +215,9 @@ class GuestTests(unittest.TestCase):
             ).status_code,
             200,
         )
+        shared = guest.delete("/api/v1/renders/r-mine", headers=WRITE)
+        self.assertEqual(shared.status_code, 400)  # stop sharing first
+        guest.post("/api/v1/renders/r-mine/unpublish", headers=WRITE)
         self.assertEqual(
             guest.delete("/api/v1/renders/r-mine", headers=WRITE).status_code,
             200,
@@ -317,12 +322,12 @@ class GuestTests(unittest.TestCase):
         owner, guest = sign_in(OWNER_KEY), sign_in(GUEST_KEY)
         ticket = owner.post(
             "/api/v1/uploads",
-            json={"kind": "background", "name": "a.png", "size": 3},
+            json={"kind": "background", "name": "a.png", "size": len(PNG)},
             headers=WRITE,
         ).json()
         owner.put(
             f"/api/v1/uploads/{ticket['id']}?offset=0",
-            content=b"png",
+            content=PNG,
             headers=WRITE,
         )
         owner.post(f"/api/v1/uploads/{ticket['id']}/finish", headers=WRITE)
@@ -338,12 +343,12 @@ class GuestTests(unittest.TestCase):
         )
         mine = guest.post(
             "/api/v1/uploads",
-            json={"kind": "background", "name": "b.png", "size": 3},
+            json={"kind": "background", "name": "b.png", "size": len(PNG)},
             headers=WRITE,
         ).json()
         guest.put(
             f"/api/v1/uploads/{mine['id']}?offset=0",
-            content=b"png",
+            content=PNG,
             headers=WRITE,
         )
         guest.post(f"/api/v1/uploads/{mine['id']}/finish", headers=WRITE)

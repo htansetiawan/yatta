@@ -10,6 +10,7 @@ and state-changing requests must carry ``X-Yatta: 1``, which a cross-site form c
 
 import argparse
 import html
+import logging
 import mimetypes
 from pathlib import Path
 
@@ -171,7 +172,15 @@ def create_app():
             api.is_guest(request) and not record.get("guest")
         ):
             raise HTTPException(404)
-        return FileResponse(record["path"])
+        media_type = mimetypes.guess_type(record["path"])[0]
+        allowed = ("image/", "audio/", "video/webm")
+        if not media_type or not media_type.startswith(allowed):
+            raise HTTPException(404)
+        return FileResponse(
+            record["path"],
+            media_type=media_type,
+            headers={"X-Content-Type-Options": "nosniff"},
+        )
 
     @app.get("/media/training/{avatar_id}/{name}", include_in_schema=False)
     def training_frame(avatar_id: str, name: str, request: Request):
@@ -292,7 +301,12 @@ def create_app():
         if path.startswith(("api/", "media/")):
             raise HTTPException(404)
         target = (dist / path).resolve()
-        if path and target.is_file() and target.is_relative_to(dist.resolve()):
+        if (
+            path
+            and path != "index.html"
+            and target.is_file()
+            and target.is_relative_to(dist.resolve())
+        ):
             immutable = path.startswith("assets/")
             return FileResponse(
                 target,
@@ -309,7 +323,11 @@ def create_app():
                 "<p>Web app not built. Run <code>npm run build</code> in web/.</p>",
                 status_code=503,
             )
-        return FileResponse(index, headers={"Cache-Control": "no-cache"})
+        # The page's canonical and Open Graph links name this deployment's host.
+        page = index.read_text().replace(
+            "{{ORIGIN}}", f"https://{settings.canonical_host}"
+        )
+        return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
 
     return app
 
@@ -319,6 +337,10 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8790)
     args = parser.parse_args()
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
     settings.data.mkdir(parents=True, exist_ok=True)
     # YATTA_WORKER=0 serves the API without processing renders (a second instance next to the worker).
     worker = env("YATTA_WORKER", "1") != "0"
