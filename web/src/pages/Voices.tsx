@@ -30,12 +30,12 @@ export default function Voices() {
                 <div className="grow" style={{ flex: 1 }}><h2>{v.name}</h2><div className="small muted">{v.state === "ready" ? "Ready" : v.state === "preparing" ? "Preparing…" : v.detail}</div></div>
                 {v.sample_url && <audio src={v.sample_url} controls style={{ width: 120, height: 32 }} />}
               </div>
-              <div><button className="btn ghost sm danger" onClick={() => remove(v.id, v.name)}>Delete</button></div>
+              {!v.locked && <div><button className="btn ghost sm danger" onClick={() => remove(v.id, v.name)}>Delete</button></div>}
             </div>
           ))}
         </div>
       ) : <div className="empty" style={{ marginBottom: 32 }}><h2>No cloned voices yet</h2><p>Record yourself for 10–15 seconds and Yatta speaks any script in your voice.</p></div>}
-      <div className="section-label"><span>Stock voices<span className="kanji">標準</span></span><span className="faint small">Kokoro · ElevenLabs · Meta MMS</span></div>
+      <div className="section-label"><span>Stock voices<span className="kanji">標準</span></span><span className="faint small">{([["Kokoro", voices?.kokoro], ["ElevenLabs", voices?.elevenlabs], ["Meta MMS", voices?.mms]] as const).filter(([, list]) => list?.length).map(([name]) => name).join(" · ")}</span></div>
       <div className="card">{[...(voices?.kokoro ?? []), ...(voices?.elevenlabs ?? []), ...(voices?.mms ?? [])].map((v) => (
         <div key={v.id} className="job-row">
           <span className="chip" style={{ background: chipColor(v.id) }}>{v.name[0]}</span>

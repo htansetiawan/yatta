@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Navigate, NavLink, Route, Routes } from "react-router-dom";
-import { api, call, Status } from "./api/client";
+import { api, call, Session, Status } from "./api/client";
+import { SessionContext } from "./session";
 import { Seal, usePoll } from "./components/ui";
 import Landing from "./pages/Landing";
 import Create from "./pages/Create";
@@ -18,19 +19,21 @@ const NAV = [
 ];
 
 export default function App() {
-  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
   useEffect(() => {
-    call(api.GET("/api/v1/session")).then((s) => setSignedIn(s.signed_in)).catch(() => setSignedIn(false));
-    const out = () => setSignedIn(false);
-    window.addEventListener("yatta:signed-out", out);
-    return () => window.removeEventListener("yatta:signed-out", out);
+    const signedOut = () => setSession({ signed_in: false });
+    call(api.GET("/api/v1/session")).then(setSession).catch(signedOut);
+    window.addEventListener("yatta:signed-out", signedOut);
+    return () => window.removeEventListener("yatta:signed-out", signedOut);
   }, []);
-  if (signedIn === null) return null;
-  if (!signedIn) return <Landing onSignedIn={() => setSignedIn(true)} />;
+  if (session === null) return null;
+  if (!session.signed_in) return <Landing onSignedIn={setSession} />;
   return (
+    <SessionContext.Provider value={session}>
     <div className="shell">
-      <Sidebar onSignOut={() => setSignedIn(false)} />
+      <Sidebar onSignOut={() => setSession({ signed_in: false })} />
       <main className="main">
+        {session.role === "guest" && <GuestNote />}
         <Routes>
           <Route path="/" element={<Navigate to="/create" replace />} />
           <Route path="/create" element={<Create />} />
@@ -43,6 +46,17 @@ export default function App() {
         </Routes>
       </main>
     </div>
+    </SessionContext.Provider>
+  );
+}
+
+/** Shown to reviewers signed in with the guest key. */
+function GuestNote() {
+  return (
+    <p className="guest-note small">
+      Guest access. The avatars, voices and example videos here were chosen by the author. You can also make a Quick
+      avatar and clone a voice of your own; other guests can see them. One GPU serves everyone, so renders wait their turn.
+    </p>
   );
 }
 

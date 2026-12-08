@@ -54,7 +54,7 @@ class ApiTests(unittest.TestCase):
         r = c.get(f"/library?key={KEY}", follow_redirects=False)
         self.assertEqual((r.status_code, r.headers["location"]), (303, "/library"))
         self.assertIn(auth.COOKIE, r.cookies)
-        self.assertEqual(c.get("/api/v1/session").json(), {"signed_in": True})
+        self.assertEqual(c.get("/api/v1/session").json(), {"signed_in": True, "role": "owner", "max_script_chars": 5000})
 
     def test_signed_in_lists_and_status(self):
         c = self.signed_in()

@@ -268,3 +268,6 @@ input[type=range] { width: 100%; accent-color: var(--sumi); }
   .landing .vertical { display: none; }
   .hero .name { font-size: 54px; }
 }
+
+/* Note for reviewers signed in with the guest key */
+.guest-note { margin: -8px 0 22px; padding: 10px 14px; border-left: 3px solid var(--shu); background: var(--paper); border-radius: 0 var(--radius) var(--radius) 0; color: var(--sumi-2); }

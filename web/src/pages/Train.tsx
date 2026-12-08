@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, call, Quick, Training, uploadFile } from "../api/client";
 import { chipColor, fmtSeconds, store, timeAgo, usePoll, useToast } from "../components/ui";
 import { FEATURE_LABEL } from "../components/renders";
+import { useIsGuest } from "../session";
 
 const TRAIN_STATE: Record<string, string> = { framing: "Framing", review: "Review framing", training: "Training", ready: "Ready", failed: "Failed" };
 const FEATURES: [string, string, string, boolean][] = [
@@ -19,6 +20,7 @@ function Steps({ at }: { at: number }) {
 export default function Train() {
   const toast = useToast();
   const navigate = useNavigate();
+  const guest = useIsGuest();
   const [list, setList] = useState<Training[]>([]);
   const [name, setName] = useState("");
   const [files, setFiles] = useState<{ name: string; size: number; progress: number; id?: string; seconds?: number; error?: string }[]>([]);
@@ -43,6 +45,15 @@ export default function Train() {
       navigate(`/train/${a.id}`);
     } catch (e) { toast((e as Error).message, true); setBusy(false); }
   };
+  if (guest) {
+    return (
+      <>
+        <div className="page-head"><div><div className="eyebrow">学ぶ</div><h1>New avatar</h1><p className="muted">A Quick avatar of you is ready in about a minute, with no training.</p></div></div>
+        <QuickCard />
+        <p className="small muted" style={{ marginTop: 18 }}>Training a 3D avatar for the Fast engine takes about four hours of GPU time, so it is turned off for guests. The author's 3D avatar is on the Avatars page.</p>
+      </>
+    );
+  }
   return (
     <>
       <div className="page-head"><div><div className="eyebrow">学ぶ</div><h1>New avatar</h1><p className="muted">A Quick avatar is ready in a minute. A trained avatar takes hours but also works on the Fast engine.</p></div></div>

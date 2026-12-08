@@ -5,6 +5,7 @@ import { chipColor, fmtSeconds, icons, store, usePoll, useToast } from "../compo
 import { isActive, jobEngine, JobRow, PublishModal } from "../components/renders";
 import { CloneDialog } from "./Voices";
 import { Choice, ChoiceList } from "../components/choices";
+import { useSession } from "../session";
 
 type Mode = "text" | "upload" | "record";
 type Provider = "clone" | "kokoro" | "elevenlabs" | "mms";
@@ -20,6 +21,7 @@ export default function Create() {
     mode: "text", text: "", provider: "kokoro", voice: "am_michael", engine: "latentsync", background: { type: "original" },
     ...store.get<Partial<Draft>>("create", {}),
   }));
+  const session = useSession();
   const [avatars, setAvatars] = useState<Avatar[]>([]);
   const [engines, setEngines] = useState<EngineInfo[]>([]);
   const [voices, setVoices] = useState<VoiceCatalogue | null>(null);
@@ -142,6 +144,7 @@ export default function Create() {
   });
 
   const words = draft.text.trim() ? draft.text.trim().split(/\s+/).length : 0;
+  const maxChars = session.max_script_chars ?? 5000;
   return (
     <>
       <div className="page-head">
@@ -157,12 +160,12 @@ export default function Create() {
                 </button>
               ))}
             </div>
-            {draft.mode === "text" && <textarea value={draft.text} maxLength={5000} placeholder="What should your avatar say?" aria-label="Script" onChange={(e) => update({ text: e.target.value })} />}
+            {draft.mode === "text" && <textarea value={draft.text} maxLength={maxChars} placeholder="What should your avatar say?" aria-label="Script" onChange={(e) => update({ text: e.target.value })} />}
             {draft.mode === "upload" && <UploadPane upload={upload} setUpload={setUpload} />}
             {draft.mode === "record" && <RecordPane upload={upload} setUpload={setUpload} />}
             <div className="composer-foot">
               <span className="small muted mono">
-                {draft.mode === "text" ? `${draft.text.length.toLocaleString()} / 5,000 · ~${fmtSeconds(words / 2.6) || "0s"}` : upload ? `${upload.name} · ${fmtSeconds(upload.seconds)}` : "No audio yet"}
+                {draft.mode === "text" ? `${draft.text.length.toLocaleString()} / ${maxChars.toLocaleString()} · ~${fmtSeconds(words / 2.6) || "0s"}` : upload ? `${upload.name} · ${fmtSeconds(upload.seconds)}` : "No audio yet"}
               </span>
               <button className="btn shu lg" disabled={busy} onClick={generate}>{icons.spark}Generate</button>
             </div>
@@ -184,7 +187,7 @@ export default function Create() {
           {renders.length > 0 && <>
             <div className="section-label" style={{ marginTop: 26 }}><span>Recent<span className="kanji">最近</span></span><Link className="faint small" to="/library">See all</Link></div>
             <div className="card">{renders.slice(0, 6).map((j) => (
-              <JobRow key={j.id} job={j} onPlay={() => setFocus(j.id)} onDelete={() => removeRender(j)} onRetry={() => retryRender(j)} onCheckGpu={async () => { await call(api.POST("/api/v1/gpu/check")); toast("Checking the GPU now"); }} />
+              <JobRow key={j.id} job={j} onPlay={() => setFocus(j.id)} onDelete={j.locked ? undefined : () => removeRender(j)} onRetry={j.locked ? undefined : () => retryRender(j)} onCheckGpu={async () => { await call(api.POST("/api/v1/gpu/check")); toast("Checking the GPU now"); }} />
             ))}</div>
           </>}
         </div>

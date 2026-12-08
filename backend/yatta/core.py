@@ -191,7 +191,7 @@ def load_quick_avatars(data=DATA):
         if quick.get("state") != "ready" or not clip.is_file():
             continue
         avatars.append({"id": quick["id"], "name": quick["name"], "edition": "", "summary": quick.get("summary", ""),
-                        "default_feature": "clip", "source": "quick",
+                        "default_feature": "clip", "source": "quick", "guest": bool(quick.get("guest")),
                         "variants": [{"feature": "clip", "base": str(clip), "preview": str(clip), "metrics": {}}]})
     return avatars
 

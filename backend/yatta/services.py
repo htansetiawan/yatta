@@ -60,6 +60,12 @@ def all_avatars():
 
 # ---- renders ---------------------------------------------------------------------------------------
 
+def next_job(jobs):
+    """The queued job to render next: the owner's before guests', each oldest first; None if nothing waits."""
+    queued = [j for j in jobs if j["state"] == "queued"]
+    return min(queued, key=lambda j: (bool(j.get("guest")), j["created"]), default=None)
+
+
 class RenderQueue:
     """Renders one job at a time in a background thread; GPU steps wait only for other projects' jobs."""
 
@@ -124,7 +130,8 @@ class RenderQueue:
                "background": request.get("background", {"type": "original"}) if engine.backgrounds else {"type": "original"},
                "avatar": avatar["id"], "avatar_name": f"{avatar['name']} {avatar.get('edition', '')}".strip(),
                "feature": variant["feature"], "published": None, "public": None,
-               "engine": engine.id, "engine_name": engine.name, "engine_model": engine.model}
+               "engine": engine.id, "engine_name": engine.name, "engine_model": engine.model,
+               "guest": bool(request.get("guest"))}
         write_json(job_dir / "job.json", job)
         self.wake.set()
         return job
@@ -174,12 +181,12 @@ class RenderQueue:
 
     def loop(self):
         while True:
-            queued = sorted((j for j in self.list() if j["state"] == "queued"), key=lambda j: j["created"])
-            if not queued:
+            job = next_job(self.list())
+            if not job:
                 self.wake.wait(timeout=60)
                 self.wake.clear()
                 continue
-            self.process(queued[0]["id"])
+            self.process(job["id"])
 
     def process(self, job_id):
         job_dir = self.path(job_id)
@@ -262,7 +269,7 @@ def list_clones():
     return sorted([p for p in profiles if p], key=lambda p: p["created"], reverse=True)
 
 
-def create_clone(name, upload_id, consent, clip=None, text=None):
+def create_clone(name, upload_id, consent, clip=None, text=None, guest=False):
     """Store a reference recording and prepare the voice in the background (transcript + sample line)."""
     if not consent:
         raise ValueError("confirm that this is your voice or that the speaker agreed")
@@ -275,7 +282,7 @@ def create_clone(name, upload_id, consent, clip=None, text=None):
     reference = folder / ("reference" + Path(upload["path"]).suffix)
     shutil.copyfile(upload["path"], reference)
     profile = {"id": voice_id, "name": name, "reference": str(reference), "clip": clip or None,
-               "text": (text or "").strip(), "consent": consent, "created": now(), "state": "preparing"}
+               "text": (text or "").strip(), "consent": consent, "created": now(), "state": "preparing", "guest": guest}
     write_json(folder / "voice.json", profile)
     threading.Thread(target=prepare_clone, args=(voice_id,), daemon=True).start()
     return profile
@@ -302,7 +309,7 @@ def delete_clone(voice_id):
 
 # ---- quick avatars (Realistic engine only) -----------------------------------------------------
 
-def create_quick(name, source, consent, start=None, end=None, summary=""):
+def create_quick(name, source, consent, start=None, end=None, summary="", guest=False):
     """Register a face clip as a Quick avatar and crop it to a 1024x1024, 25 fps square in the background."""
     if not consent:
         raise ValueError("confirm that this is you or that the person agreed")
@@ -310,7 +317,7 @@ def create_quick(name, source, consent, start=None, end=None, summary=""):
     folder = DATA / "quick" / quick_id
     folder.mkdir(parents=True)
     quick = {"id": quick_id, "name": name, "source": str(source), "start": start, "end": end, "consent": consent,
-             "summary": summary or "Quick avatar", "created": now(), "state": "preparing"}
+             "summary": summary or "Quick avatar", "created": now(), "state": "preparing", "guest": guest}
     write_json(folder / "quick.json", quick)
     threading.Thread(target=prepare_quick, args=(quick_id,), daemon=True).start()
     return quick

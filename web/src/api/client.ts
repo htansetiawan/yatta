@@ -15,6 +15,7 @@ export type Upload = Schemas["Upload"];
 export type Background = Schemas["Background"];
 export type RenderCreate = Schemas["RenderCreate"];
 export type EngineInfo = Schemas["EngineInfo"];
+export type Session = Schemas["Session"];
 
 export const api = createClient<paths>({ baseUrl: "" });
 

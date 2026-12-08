@@ -16,7 +16,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 
-from yatta import api, auth, core, services, steps, study
+from yatta import api, auth, core, services, showcase, steps, study
 from yatta.config import PACKAGE, env, settings
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1"}
@@ -48,15 +48,19 @@ def create_app():
             return RedirectResponse(target + (f"?{request.url.query}" if request.url.query else ""), status_code=301)
         if request.method not in ("GET", "HEAD") and request.headers.get("x-yatta") != "1":
             return JSONResponse({"detail": "missing X-Yatta header"}, status_code=403)
-        request.state.signed_in = auth.signed_in(request)
+        request.state.role = auth.session_role(request)
+        request.state.signed_in = request.state.role is not None
         key = request.query_params.get("key")
         if key is not None and request.method == "GET" and not request.url.path.startswith(("/api/", "/media/")):
             # /?key=... signs this browser in, then drops the key from the address bar.
             config = auth.load()
             client = auth.client_id(request)
-            if config and not api.state["throttle"].blocked(client) and auth.verify_password(key, config["password"]):
+            role = None
+            if config and not api.state["throttle"].blocked(client):
+                role = auth.role_for_key(key, config)
+            if role:
                 response = RedirectResponse(request.url.path, status_code=303)
-                auth.set_session(response, request, config)
+                auth.set_session(response, request, config, role)
                 return response
             api.state["throttle"].fail(client)
             return RedirectResponse("/?signin=failed", status_code=303)
@@ -66,19 +70,22 @@ def create_app():
 
     # ---- media ------------------------------------------------------------------------------------
 
-    def variant_or_404(avatar_id, feature):
-        avatar, variant = core.find_variant(services.all_avatars(), avatar_id, feature)
+    def variant_or_404(avatar_id, feature, request):
+        everyone = services.all_avatars()
+        if api.is_guest(request) and not showcase.avatar_visible(avatar_id, everyone):
+            raise HTTPException(404)
+        avatar, variant = core.find_variant(everyone, avatar_id, feature)
         if not variant or not variant.get("preview"):
             raise HTTPException(404)
         return variant
 
     @app.get("/media/avatar/{avatar_id}/{feature}/preview.mp4", include_in_schema=False)
-    def avatar_preview(avatar_id: str, feature: str):
-        return FileResponse(variant_or_404(avatar_id, feature)["preview"], media_type="video/mp4")
+    def avatar_preview(avatar_id: str, feature: str, request: Request):
+        return FileResponse(variant_or_404(avatar_id, feature, request)["preview"], media_type="video/mp4")
 
     @app.get("/media/avatar/{avatar_id}/{feature}/poster.jpg", include_in_schema=False)
-    def avatar_poster(avatar_id: str, feature: str):
-        variant = variant_or_404(avatar_id, feature)
+    def avatar_poster(avatar_id: str, feature: str, request: Request):
+        variant = variant_or_404(avatar_id, feature, request)
         poster = settings.data / "cache/posters" / f"{core.slugify(avatar_id)}-{feature}.jpg"
         if not poster.exists():
             steps.poster_for(variant["preview"], poster, settings.data / "cache/posters.log", at=2.0)
@@ -95,22 +102,25 @@ def create_app():
         return FileResponse(data_file("cache", "voices", name), media_type="audio/wav")
 
     @app.get("/media/clone/{voice_id}/sample.wav", include_in_schema=False)
-    def clone_sample(voice_id: str):
+    def clone_sample(voice_id: str, request: Request):
+        if api.is_guest(request) and not any(v["id"] == voice_id and showcase.voice_visible(v)
+                                             for v in services.list_clones()):
+            raise HTTPException(404)
         return FileResponse(data_file("voices", voice_id, "sample.wav"), media_type="audio/wav")
 
     @app.get("/media/upload/{upload_id}", include_in_schema=False)
-    def upload_file(upload_id: str):
+    def upload_file(upload_id: str, request: Request):
         try:
             record = services.get_upload(upload_id)
         except KeyError:
             raise HTTPException(404)
-        if record["kind"] not in ("background", "audio"):
+        if record["kind"] not in ("background", "audio") or (api.is_guest(request) and not record.get("guest")):
             raise HTTPException(404)
         return FileResponse(record["path"])
 
     @app.get("/media/training/{avatar_id}/{name}", include_in_schema=False)
-    def training_frame(avatar_id: str, name: str):
-        if not (name.startswith("frame_") and name.endswith(".jpg")):
+    def training_frame(avatar_id: str, name: str, request: Request):
+        if api.is_guest(request) or not (name.startswith("frame_") and name.endswith(".jpg")):
             raise HTTPException(404)
         return FileResponse(data_file("avatars", avatar_id, name), media_type="image/jpeg")
 
@@ -122,8 +132,11 @@ def create_app():
             job = api.renders().get(job_id)
         except KeyError:
             raise HTTPException(404)
-        if not request.state.signed_in and not job.get("published"):
-            raise HTTPException(401, "sign in required")
+        if not job.get("published"):
+            if not request.state.signed_in:
+                raise HTTPException(401, "sign in required")
+            if api.is_guest(request) and not showcase.render_visible(job):
+                raise HTTPException(404)
         path = api.renders().path(job_id) / name
         if not path.is_file():
             raise HTTPException(404)

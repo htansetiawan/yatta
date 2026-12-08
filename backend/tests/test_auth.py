@@ -26,6 +26,34 @@ class StudioAuthTests(unittest.TestCase):
         for junk in ("", "abc", "1.2.3", None):
             self.assertFalse(auth.verify_token(secret, junk, now=2000))
 
+    def test_tokens_carry_their_role(self):
+        secret = "ab" * 32
+        owner = auth.make_token(secret, now=1000)
+        guest = auth.make_token(secret, now=1000, role=auth.GUEST, scope="salt-1")
+        self.assertEqual(auth.verify_token(secret, owner, now=2000, guest_scope="salt-1"), auth.OWNER)
+        self.assertEqual(auth.verify_token(secret, guest, now=2000, guest_scope="salt-1"), auth.GUEST)
+        self.assertIsNone(auth.verify_token(secret, guest, now=2000, guest_scope="salt-2"))  # guest key replaced
+        self.assertIsNone(auth.verify_token(secret, guest, now=2000))  # guest key removed
+        expires, _, signature = guest.split(".")
+        self.assertIsNone(auth.verify_token(secret, f"{expires}.{signature}", now=2000))  # can't drop the role
+        self.assertIsNone(auth.verify_token(secret, f"{expires}.owner.{signature}", now=2000, guest_scope="salt-1"))
+
+    def test_guest_key_keeps_owner_sessions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "auth.json"
+            with self.assertRaises(ValueError):
+                auth.save_guest_key("guest password", path)  # needs an owner key first
+            auth.save_password("owner password", path)
+            secret = auth.load(path)["secret"]
+            auth.save_guest_key("guest password", path)
+            config = auth.load(path)
+            self.assertEqual(config["secret"], secret)
+            self.assertEqual(auth.role_for_key("owner password", config), auth.OWNER)
+            self.assertEqual(auth.role_for_key("guest password", config), auth.GUEST)
+            self.assertIsNone(auth.role_for_key("nope", config))
+            auth.save_guest_key(None, path)
+            self.assertIsNone(auth.role_for_key("guest password", auth.load(path)))
+
     def test_save_password_writes_private_file_and_rotates_secret(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "conf" / "auth.json"

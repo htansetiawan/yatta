@@ -688,6 +688,12 @@ export interface components {
             poster_url?: string | null;
             /** Watch Url */
             watch_url?: string | null;
+            /**
+             * Locked
+             * @description True for an example video this session may not change
+             * @default false
+             */
+            locked: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -724,6 +730,16 @@ export interface components {
         Session: {
             /** Signed In */
             signed_in: boolean;
+            /**
+             * Role
+             * @description guest: a reviewer's curated view
+             */
+            role?: ("owner" | "guest") | null;
+            /**
+             * Max Script Chars
+             * @description Longest script this session may render
+             */
+            max_script_chars?: number | null;
         } & {
             [key: string]: unknown;
         };
@@ -951,6 +967,12 @@ export interface components {
             detail?: string | null;
             /** Sample Url */
             sample_url?: string | null;
+            /**
+             * Locked
+             * @description True if this session may not delete it
+             * @default false
+             */
+            locked: boolean;
         } & {
             [key: string]: unknown;
         };

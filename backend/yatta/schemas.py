@@ -23,6 +23,8 @@ class SessionCreate(BaseModel):
 
 class Session(Model):
     signed_in: bool
+    role: Optional[Literal["owner", "guest"]] = Field(None, description="guest: a reviewer's curated view")
+    max_script_chars: Optional[int] = Field(None, description="Longest script this session may render")
 
 
 # ---- system ----------------------------------------------------------------------------------------
@@ -120,6 +122,7 @@ class Voice(Model):
     state: Optional[Literal["preparing", "ready", "failed"]] = None
     detail: Optional[str] = None
     sample_url: Optional[str] = None
+    locked: bool = Field(False, description="True if this session may not delete it")
 
 
 class VoiceCatalogue(Model):
@@ -224,6 +227,7 @@ class Render(Model):
     video_url: Optional[str] = None
     poster_url: Optional[str] = None
     watch_url: Optional[str] = None
+    locked: bool = Field(False, description="True for an example video this session may not change")
 
 
 class PublishRequest(BaseModel):

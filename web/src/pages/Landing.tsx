@@ -1,5 +1,5 @@
 import { FormEvent, useState } from "react";
-import { api, call } from "../api/client";
+import { api, call, Session } from "../api/client";
 import { Seal } from "../components/ui";
 
 const waves = (
@@ -16,7 +16,7 @@ const waves = (
   </svg>
 );
 
-export default function Landing({ onSignedIn }: { onSignedIn: () => void }) {
+export default function Landing({ onSignedIn }: { onSignedIn: (session: Session) => void }) {
   const [key, setKey] = useState("");
   const [error, setError] = useState(new URLSearchParams(location.search).has("signin") ? "That key did not work." : "");
   const [busy, setBusy] = useState(false);
@@ -24,9 +24,9 @@ export default function Landing({ onSignedIn }: { onSignedIn: () => void }) {
     e.preventDefault();
     setBusy(true); setError("");
     try {
-      await call(api.POST("/api/v1/session", { body: { key } }));
+      const session = await call(api.POST("/api/v1/session", { body: { key } }));
       history.replaceState(null, "", location.pathname);
-      onSignedIn();
+      onSignedIn(session);
     } catch (err) { setError((err as Error).message); }
     setBusy(false);
   };

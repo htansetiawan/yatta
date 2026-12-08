@@ -1,0 +1,15 @@
+{
+  "note": "Copy to $YATTA_DATA/showcase.json to choose what guests see (python -m yatta.auth --guest makes the guest key). Lists are in display order. Every field is optional; see backend/yatta/showcase.py for the defaults. Changes apply without a restart.",
+  "avatars": [
+    {"id": "me-backyard-1a2b", "name": "Me · backyard"},
+    "me-office-3c4d"
+  ],
+  "voices": ["my-voice-5e6f"],
+  "providers": ["kokoro", "mms", "clone", "upload"],
+  "engines": ["latentsync", "gaussiantalker"],
+  "renders": [
+    {"id": "r-20260101-120000-abcd", "title": "Same script, four engines · Realistic"},
+    "r-20260101-120500-ef01"
+  ],
+  "max_script_chars": 500
+}

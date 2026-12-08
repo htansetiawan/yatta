@@ -1,13 +1,19 @@
-"""Access key (standard library only).
+"""Access keys and session cookies (standard library only).
 
 Opening https://<host>/?key=<key> once, or typing the key on the sign-in page, gives that browser a signed
-session cookie valid for 30 days. Create a new random key, or set your own, with:
+session cookie valid for 30 days. There are two keys:
 
-    python -m yatta.auth            # prints a new random key and link
-    python -m yatta.auth --key XYZ  # use your own key
+* the owner key, which sees and can change everything, and
+* an optional guest key for reviewers, who see the curated slice described in ``yatta.showcase``.
 
-A new key signs every browser out. The key's scrypt hash and the session-signing secret live in
-``settings.auth_file`` (default ~/.config/yatta/auth.json, mode 600), outside the repository.
+    python -m yatta.auth                    # new random owner key (signs every browser out)
+    python -m yatta.auth --key XYZ          # use your own owner key
+    python -m yatta.auth --guest            # new random guest key (owner sessions stay signed in)
+    python -m yatta.auth --guest --key XYZ  # use your own guest key
+    python -m yatta.auth --no-guest         # remove the guest key and sign every guest out
+
+Key hashes (scrypt) and the session-signing secret live in ``settings.auth_file`` (default
+~/.config/yatta/auth.json, mode 600), outside the repository.
 """
 
 import argparse
@@ -27,6 +33,7 @@ AUTH_FILE = settings.auth_file
 COOKIE = "yatta_session"
 SESSION_SECONDS = 30 * 24 * 3600
 SCRYPT = {"n": 2**14, "r": 8, "p": 1, "dklen": 32}
+OWNER, GUEST = "owner", "guest"
 
 
 def hash_password(password, salt=None):
@@ -40,35 +47,65 @@ def verify_password(password, record):
     return hmac.compare_digest(digest.hex(), record["hash"])
 
 
-def make_token(secret, now=None, lifetime=SESSION_SECONDS):
+def make_token(secret, now=None, lifetime=SESSION_SECONDS, role=OWNER, scope=""):
+    """Sign a session that expires after ``lifetime`` seconds.
+
+    Owner tokens are ``<expires>.<signature>``. Guest tokens are ``<expires>.guest.<signature>`` and also sign
+    ``scope`` (the guest key's salt), so replacing or removing the guest key ends every guest session.
+    """
     expires = int((now or time.time()) + lifetime)
-    signature = hmac.new(bytes.fromhex(secret), str(expires).encode(), hashlib.sha256).digest()
-    return f"{expires}.{base64.urlsafe_b64encode(signature).decode().rstrip('=')}"
+    head = str(expires) if role == OWNER else f"{expires}.{role}"
+    message = head if role == OWNER else f"{head}.{scope}"
+    signature = hmac.new(bytes.fromhex(secret), message.encode(), hashlib.sha256).digest()
+    return f"{head}.{base64.urlsafe_b64encode(signature).decode().rstrip('=')}"
 
 
-def verify_token(secret, token, now=None):
+def verify_token(secret, token, now=None, guest_scope=None):
+    """Return the token's role (``OWNER`` or ``GUEST``) if it is genuine and unexpired, else None."""
     try:
-        expires, signature = token.split(".", 1)
-        expected = make_token(secret, now=int(expires) - SESSION_SECONDS)
-        return hmac.compare_digest(expected, f"{expires}.{signature}") and int(expires) > (now or time.time())
+        expires, rest = token.split(".", 1)
+        role, _, _ = rest.rpartition(".")
+        role = role or OWNER
+        if role not in (OWNER, GUEST) or (role == GUEST and not guest_scope):
+            return None
+        expected = make_token(secret, now=int(expires) - SESSION_SECONDS, role=role, scope=guest_scope or "")
+        if hmac.compare_digest(expected, token) and int(expires) > (now or time.time()):
+            return role
     except (ValueError, AttributeError):
-        return False
+        pass
+    return None
+
+
+def guest_scope(config):
+    return (config.get("guest") or {}).get("salt")
+
+
+def role_for_key(key, config):
+    """Which role a typed key unlocks: ``OWNER``, ``GUEST`` or None."""
+    if verify_password(key, config["password"]):
+        return OWNER
+    if config.get("guest") and verify_password(key, config["guest"]):
+        return GUEST
+    return None
 
 
 def client_id(request):
     return request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?")
 
 
-def signed_in(request):
+def session_role(request):
+    """The signed-in role of this request's session cookie, or None."""
     config = load()
     token = request.cookies.get(COOKIE)
-    return bool(config and token and verify_token(config["secret"], token))
+    if not (config and token):
+        return None
+    return verify_token(config["secret"], token, guest_scope=guest_scope(config))
 
 
-def set_session(response, request, config):
+def set_session(response, request, config, role=OWNER):
     secure = (request.headers.get("host") or "").rsplit(":", 1)[0] not in ("localhost", "127.0.0.1")
-    response.set_cookie(COOKIE, make_token(config["secret"]), max_age=SESSION_SECONDS,
-                        httponly=True, samesite="lax", secure=secure, path="/")
+    token = make_token(config["secret"], role=role, scope=guest_scope(config) or "")
+    response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, httponly=True, samesite="lax", secure=secure, path="/")
 
 
 def load(path=None):
@@ -79,14 +116,29 @@ def load(path=None):
         return None
 
 
-def save_password(password, path=None):
-    """Store a new key hash and a fresh secret (which invalidates existing sessions)."""
+def _write(config, path):
     path = Path(path or AUTH_FILE)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"password": hash_password(password), "secret": secrets.token_hex(32)}))
+    tmp.write_text(json.dumps(config))
     os.chmod(tmp, 0o600)
     os.replace(tmp, path)
+
+
+def save_password(password, path=None):
+    """Store a new owner key and a fresh secret, which signs every browser out and drops the guest key."""
+    _write({"password": hash_password(password), "secret": secrets.token_hex(32)}, path)
+
+
+def save_guest_key(password, path=None):
+    """Set the guest key, or remove it when ``password`` is None. Owner sessions are kept."""
+    config = load(path)
+    if not config:
+        raise ValueError("set the owner key first: python -m yatta.auth")
+    config.pop("guest", None)
+    if password is not None:
+        config["guest"] = hash_password(password)
+    _write(config, path)
 
 
 class Throttle:
@@ -106,15 +158,30 @@ class Throttle:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Create or set the Avatar Studio access key.")
+    parser = argparse.ArgumentParser(description="Create or set the Yatta access keys.")
     parser.add_argument("--key", help="use this key instead of a random one (8+ characters)")
     parser.add_argument("--host", default=settings.canonical_host)
+    role = parser.add_mutually_exclusive_group()
+    role.add_argument("--guest", action="store_true", help="set the guest key instead of the owner key")
+    role.add_argument("--no-guest", action="store_true", help="remove the guest key")
     args = parser.parse_args()
+    if args.no_guest:
+        save_guest_key(None)
+        print(f"Guest key removed (saved to {AUTH_FILE}; guests are signed out)")
+        return
     key = args.key or secrets.token_urlsafe(9)
     if len(key) < 8:
         sys.exit("Use at least 8 characters.")
-    save_password(key)
-    print(f"Access key: {key}\nLink: https://{args.host}/?key={key}\n(saved to {AUTH_FILE}; other browsers are signed out)")
+    if args.guest:
+        try:
+            save_guest_key(key)
+        except ValueError as error:
+            sys.exit(str(error))
+        note = "guests are signed out; owner sessions are kept"
+    else:
+        save_password(key)
+        note = "every browser is signed out"
+    print(f"{'Guest' if args.guest else 'Owner'} key: {key}\nLink: https://{args.host}/?key={key}\n(saved to {AUTH_FILE}; {note})")
 
 
 if __name__ == "__main__":
