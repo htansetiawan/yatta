@@ -362,6 +362,8 @@ class GuestTests(unittest.TestCase):
             e["id"] for e in sign_in(GUEST_KEY).get("/api/v1/engines").json()
         ]
         self.assertEqual(listed, ["latentsync", "gaussiantalker"])
+        status = sign_in(GUEST_KEY).get("/api/v1/status").json()
+        self.assertEqual(sorted(status["engines"]), sorted(listed))
         owner = [
             e["id"] for e in sign_in(OWNER_KEY).get("/api/v1/engines").json()
         ]

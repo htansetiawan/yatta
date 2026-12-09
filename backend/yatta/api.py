@@ -167,7 +167,9 @@ def status(request: Request) -> dict:
         "kokoro": steps.kokoro_available(),
         "clone": steps.clone_available(),
         "engines": {
-            engine["id"]: engine["available"] for engine in engines.info()
+            engine["id"]: engine["available"]
+            for engine in engines.info()
+            if not is_guest(request) or showcase.engine_allowed(engine["id"])
         },
         "queue": {
             "active": sum(j["state"] not in services.TERMINAL for j in queue),
