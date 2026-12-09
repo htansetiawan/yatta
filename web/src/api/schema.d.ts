@@ -88,8 +88,8 @@ export interface paths {
          * List Engines
          * @description Lists the video engines in picker order.
          *
-         *     Engines this session cannot use, because they are not installed on this
-         *     server or are turned off for guests, are listed with ``available: false``.
+         *     Engines that are not installed on this server are listed with
+         *     ``available: false``. Guests see only the engines the showcase allows.
          */
         get: operations["list_engines_api_v1_engines_get"];
         put?: never;

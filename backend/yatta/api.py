@@ -229,19 +229,12 @@ def public_avatar(avatar: dict) -> dict:
 def list_engines(request: Request) -> list[dict]:
     """Lists the video engines in picker order.
 
-    Engines this session cannot use, because they are not installed on this
-    server or are turned off for guests, are listed with ``available: false``.
+    Engines that are not installed on this server are listed with
+    ``available: false``. Guests see only the engines the showcase allows.
     """
     info = engines.info()
     if is_guest(request):
-        info = [
-            {
-                **e,
-                "available": e["available"]
-                and showcase.engine_allowed(e["id"]),
-            }
-            for e in info
-        ]
+        return [e for e in info if showcase.engine_allowed(e["id"])]
     return info
 
 

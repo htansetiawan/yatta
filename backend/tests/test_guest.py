@@ -357,14 +357,16 @@ class GuestTests(unittest.TestCase):
             [mine["id"]],
         )
 
-    def test_guest_engines_are_limited(self):
-        guest = sign_in(GUEST_KEY)
-        allowed = {
-            e["id"]
-            for e in guest.get("/api/v1/engines").json()
-            if e["available"]
-        }
-        self.assertTrue(allowed <= {"latentsync", "gaussiantalker"})
+    def test_guests_see_only_allowed_engines(self):
+        listed = [
+            e["id"] for e in sign_in(GUEST_KEY).get("/api/v1/engines").json()
+        ]
+        self.assertEqual(listed, ["latentsync", "gaussiantalker"])
+        owner = [
+            e["id"] for e in sign_in(OWNER_KEY).get("/api/v1/engines").json()
+        ]
+        self.assertIn("minimax_h3", owner)
+        self.assertIn("longcat", owner)
 
 
 class QueueOrderTests(unittest.TestCase):
