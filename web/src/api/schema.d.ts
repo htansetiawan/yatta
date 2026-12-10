@@ -11,12 +11,24 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Session */
+        /**
+         * Get Session
+         * @description Tells whether this browser is signed in, and with which key.
+         */
         get: operations["get_session_api_v1_session_get"];
         put?: never;
-        /** Create Session */
+        /**
+         * Create Session
+         * @description Signs this browser in with an access key and sets the session cookie.
+         *
+         *     After 10 wrong keys in 15 minutes a client gets 429 until the window has
+         *     passed.
+         */
         post: operations["create_session_api_v1_session_post"];
-        /** Delete Session */
+        /**
+         * Delete Session
+         * @description Signs this browser out.
+         */
         delete: operations["delete_session_api_v1_session_delete"];
         options?: never;
         head?: never;
@@ -30,7 +42,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Status */
+        /**
+         * Status
+         * @description Reports the GPU, free disk space, voice providers, engines and queue.
+         *
+         *     Guests see other projects' GPU processes only as "Another job".
+         */
         get: operations["status_api_v1_status_get"];
         put?: never;
         post?: never;
@@ -49,7 +66,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Gpu Check */
+        /**
+         * Gpu Check
+         * @description Checks the GPU now for renders waiting on it, not at the next poll.
+         */
         post: operations["gpu_check_api_v1_gpu_check_post"];
         delete?: never;
         options?: never;
@@ -66,7 +86,10 @@ export interface paths {
         };
         /**
          * List Engines
-         * @description Video engines in picker order, including ones not installed on this server (``available: false``).
+         * @description Lists the video engines in picker order.
+         *
+         *     Engines that are not installed on this server are listed with
+         *     ``available: false``. Guests see only the engines the showcase allows.
          */
         get: operations["list_engines_api_v1_engines_get"];
         put?: never;
@@ -84,7 +107,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Avatars */
+        /**
+         * List Avatars
+         * @description Lists the avatars this session may render, with their engines.
+         */
         get: operations["list_avatars_api_v1_avatars_get"];
         put?: never;
         post?: never;
@@ -101,10 +127,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Quick */
+        /**
+         * List Quick
+         * @description Lists this session's Quick avatars and their state, newest first.
+         */
         get: operations["list_quick_api_v1_quick_get"];
         put?: never;
-        /** Create Quick */
+        /**
+         * Create Quick
+         * @description Makes a Quick avatar from an uploaded video of a face.
+         *
+         *     The avatar is prepared in the background, in about a minute; GET /quick
+         *     shows its state.
+         */
         post: operations["create_quick_api_v1_quick_post"];
         delete?: never;
         options?: never;
@@ -119,7 +154,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Voices */
+        /**
+         * Voices
+         * @description Lists the stock and cloned voices this session may use.
+         */
         get: operations["voices_api_v1_voices_get"];
         put?: never;
         post?: never;
@@ -138,7 +176,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Voice Sample */
+        /**
+         * Voice Sample
+         * @description Returns a link to a short sample of a stock voice.
+         *
+         *     The sample is made on the first request and kept for later ones.
+         */
         post: operations["voice_sample_api_v1_voices_sample_post"];
         delete?: never;
         options?: never;
@@ -155,7 +198,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create Clone */
+        /**
+         * Create Clone
+         * @description Clones a voice from an uploaded recording.
+         *
+         *     The voice is prepared in the background (a transcript of the recording
+         *     and a sample line); it can be used once its state is ``ready``.
+         */
         post: operations["create_clone_api_v1_voices_clones_post"];
         delete?: never;
         options?: never;
@@ -173,7 +222,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete Clone */
+        /**
+         * Delete Clone
+         * @description Deletes a cloned voice.
+         */
         delete: operations["delete_clone_api_v1_voices_clones__voice_id__delete"];
         options?: never;
         head?: never;
@@ -191,7 +243,10 @@ export interface paths {
         put?: never;
         /**
          * Start Upload
-         * @description Begin a chunked upload; send the bytes with PUT /uploads/{id}?offset=N, then POST /uploads/{id}/finish.
+         * @description Begins a chunked upload.
+         *
+         *     Send the bytes with PUT /uploads/{id}?offset=N in chunks of at most
+         *     ``chunk_limit`` bytes, then call POST /uploads/{id}/finish.
          */
         post: operations["start_upload_api_v1_uploads_post"];
         delete?: never;
@@ -208,7 +263,13 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Upload Chunk */
+        /**
+         * Upload Chunk
+         * @description Stores the request body as the part of an upload starting at ``offset``.
+         *
+         *     ``offset`` may be anything up to the bytes received so far, so a chunk
+         *     whose reply was lost can be sent again.
+         */
         put: operations["upload_chunk_api_v1_uploads__upload_id__put"];
         post?: never;
         delete?: never;
@@ -226,7 +287,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Finish Upload */
+        /**
+         * Finish Upload
+         * @description Checks a fully received upload and makes it usable.
+         *
+         *     Video and audio must be readable by FFmpeg, and images must be JPEG, PNG
+         *     or WebP; a file that fails is deleted. Finishing an upload again returns
+         *     the same record.
+         */
         post: operations["finish_upload_api_v1_uploads__upload_id__finish_post"];
         delete?: never;
         options?: never;
@@ -241,7 +309,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Backgrounds */
+        /**
+         * Backgrounds
+         * @description Lists the background images this session may use.
+         */
         get: operations["backgrounds_api_v1_backgrounds_get"];
         put?: never;
         post?: never;
@@ -258,10 +329,22 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Renders */
+        /**
+         * List Renders
+         * @description Lists the renders this session may see, newest first.
+         *
+         *     Guests see their own renders, then the example videos.
+         */
         get: operations["list_renders_api_v1_renders_get"];
         put?: never;
-        /** Create Render */
+        /**
+         * Create Render
+         * @description Queues a video of an avatar speaking.
+         *
+         *     Give ``text`` and a voice to say it, or set ``voice.provider`` to
+         *     ``upload`` and pass a recording as ``audio_upload``. GET /renders/{id}
+         *     shows the progress.
+         */
         post: operations["create_render_api_v1_renders_post"];
         delete?: never;
         options?: never;
@@ -276,11 +359,17 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Render */
+        /**
+         * Get Render
+         * @description Returns one render and its progress.
+         */
         get: operations["get_render_api_v1_renders__job_id__get"];
         put?: never;
         post?: never;
-        /** Delete Render */
+        /**
+         * Delete Render
+         * @description Deletes a finished, failed or cancelled render that is not shared.
+         */
         delete: operations["delete_render_api_v1_renders__job_id__delete"];
         options?: never;
         head?: never;
@@ -296,7 +385,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Retry Render */
+        /**
+         * Retry Render
+         * @description Queues a failed or cancelled render again with the same request.
+         */
         post: operations["retry_render_api_v1_renders__job_id__retry_post"];
         delete?: never;
         options?: never;
@@ -315,7 +407,10 @@ export interface paths {
         put?: never;
         /**
          * Publish
-         * @description Give the render a public share page at /watch/<slug> (no access key needed to watch).
+         * @description Shares a finished render on a public page at /watch/<slug>.
+         *
+         *     Anyone with the link can watch it without an access key. Publishing again
+         *     keeps the link and can change the title.
          */
         post: operations["publish_api_v1_renders__job_id__publish_post"];
         delete?: never;
@@ -333,7 +428,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Unpublish */
+        /**
+         * Unpublish
+         * @description Stops sharing a render; its /watch link stops working.
+         */
         post: operations["unpublish_api_v1_renders__job_id__unpublish_post"];
         delete?: never;
         options?: never;
@@ -348,10 +446,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Trainings */
+        /**
+         * List Trainings
+         * @description Lists trained and training avatars, newest first (none for guests).
+         */
         get: operations["list_trainings_api_v1_trainings_get"];
         put?: never;
-        /** Create Training */
+        /**
+         * Create Training
+         * @description Creates a 3D avatar from uploaded videos; not available to guests.
+         *
+         *     The server first proposes a face crop for each video (state ``framing``,
+         *     then ``review``); POST /trainings/{id}/approve starts the training.
+         */
         post: operations["create_training_api_v1_trainings_post"];
         delete?: never;
         options?: never;
@@ -366,11 +473,17 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Training */
+        /**
+         * Get Training
+         * @description Returns a trained or training avatar and its progress.
+         */
         get: operations["get_training_api_v1_trainings__avatar_id__get"];
         put?: never;
         post?: never;
-        /** Discard Training */
+        /**
+         * Discard Training
+         * @description Deletes an avatar in review, or one that failed with no trained model.
+         */
         delete: operations["discard_training_api_v1_trainings__avatar_id__delete"];
         options?: never;
         head?: never;
@@ -386,7 +499,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Approve Training */
+        /**
+         * Approve Training
+         * @description Approves the face crops and starts training the chosen speech models.
+         */
         post: operations["approve_training_api_v1_trainings__avatar_id__approve_post"];
         delete?: never;
         options?: never;
@@ -403,7 +519,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Retry Training */
+        /**
+         * Retry Training
+         * @description Restarts training that stopped before it finished.
+         */
         post: operations["retry_training_api_v1_trainings__avatar_id__retry_post"];
         delete?: never;
         options?: never;
@@ -415,7 +534,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** Avatar */
+        /**
+         * Avatar
+         * @description An avatar, the engines that can render it and its variants.
+         */
         Avatar: {
             /** Id */
             id: string;
@@ -447,7 +569,10 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** Background */
+        /**
+         * Background
+         * @description An uploaded background image.
+         */
         Background: {
             /** Id */
             id: string;
@@ -458,7 +583,10 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** BackgroundChoice */
+        /**
+         * BackgroundChoice
+         * @description What goes behind the avatar: the original, a colour or an image.
+         */
         BackgroundChoice: {
             /**
              * Type
@@ -471,7 +599,10 @@ export interface components {
             /** Upload */
             upload?: string | null;
         };
-        /** CloneCreate */
+        /**
+         * CloneCreate
+         * @description A request to clone a voice from an uploaded recording.
+         */
         CloneCreate: {
             /**
              * Name
@@ -487,7 +618,10 @@ export interface components {
             /** Text */
             text?: string | null;
         };
-        /** Crop */
+        /**
+         * Crop
+         * @description A square crop of a video, in pixels of the upright frame.
+         */
         Crop: {
             /** X */
             x: number;
@@ -496,7 +630,10 @@ export interface components {
             /** Size */
             size: number;
         };
-        /** EngineInfo */
+        /**
+         * EngineInfo
+         * @description A video engine and what it needs from an avatar.
+         */
         EngineInfo: {
             /** Id */
             id: string;
@@ -547,7 +684,10 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** Gpu */
+        /**
+         * Gpu
+         * @description The GPU's load and the processes using it.
+         */
         Gpu: {
             /** Available */
             available: boolean;
@@ -569,7 +709,10 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** GpuProcess */
+        /**
+         * GpuProcess
+         * @description A process using the GPU; memory in MiB.
+         */
         GpuProcess: {
             /** Pid */
             pid: number;
@@ -587,7 +730,10 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
-        /** Ok */
+        /**
+         * Ok
+         * @description A reply that only confirms the request succeeded.
+         */
         Ok: {
             /**
              * Ok
@@ -597,12 +743,18 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** PublishRequest */
+        /**
+         * PublishRequest
+         * @description A request to share a render, optionally under a new title.
+         */
         PublishRequest: {
             /** Title */
             title?: string | null;
         };
-        /** Quick */
+        /**
+         * Quick
+         * @description A Quick avatar and how far its preparation has got.
+         */
         Quick: {
             /** Id */
             id: string;
@@ -622,7 +774,10 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** QuickCreate */
+        /**
+         * QuickCreate
+         * @description A request to make a Quick avatar from an uploaded video.
+         */
         QuickCreate: {
             /**
              * Name
@@ -634,7 +789,10 @@ export interface components {
             /** Consent */
             consent: boolean;
         };
-        /** Render */
+        /**
+         * Render
+         * @description A render job and, once it is done, its video.
+         */
         Render: {
             /** Id */
             id: string;
@@ -688,10 +846,19 @@ export interface components {
             poster_url?: string | null;
             /** Watch Url */
             watch_url?: string | null;
+            /**
+             * Locked
+             * @description True for an example video this session may not change
+             * @default false
+             */
+            locked: boolean;
         } & {
             [key: string]: unknown;
         };
-        /** RenderCreate */
+        /**
+         * RenderCreate
+         * @description A request to render a video.
+         */
         RenderCreate: {
             /** Avatar */
             avatar: string;
@@ -720,14 +887,30 @@ export interface components {
             /** Title */
             title?: string | null;
         };
-        /** Session */
+        /**
+         * Session
+         * @description This browser's session.
+         */
         Session: {
             /** Signed In */
             signed_in: boolean;
+            /**
+             * Role
+             * @description guest: a reviewer's curated view
+             */
+            role?: ("owner" | "guest") | null;
+            /**
+             * Max Script Chars
+             * @description Longest script this session may render
+             */
+            max_script_chars?: number | null;
         } & {
             [key: string]: unknown;
         };
-        /** SessionCreate */
+        /**
+         * SessionCreate
+         * @description A sign-in request.
+         */
         SessionCreate: {
             /**
              * Key
@@ -735,13 +918,21 @@ export interface components {
              */
             key: string;
         };
-        /** Status */
+        /**
+         * Status
+         * @description Server status: GPU, disk space, voices, engines, queue and training.
+         */
         Status: {
             gpu: components["schemas"]["Gpu"];
             /** Disk Free Gb */
             disk_free_gb: number;
             /** Elevenlabs */
             elevenlabs: boolean;
+            /**
+             * Kokoro
+             * @default false
+             */
+            kokoro: boolean;
             /** Clone */
             clone: boolean;
             /** Engines */
@@ -759,7 +950,10 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** Training */
+        /**
+         * Training
+         * @description A trained or training avatar and its progress.
+         */
         Training: {
             /** Id */
             id: string;
@@ -808,14 +1002,20 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** TrainingApprove */
+        /**
+         * TrainingApprove
+         * @description Reviewed crops, one per video, and the speech models to train.
+         */
         TrainingApprove: {
             /** Crops */
             crops: components["schemas"]["Crop"][];
             /** Features */
             features: string[];
         };
-        /** TrainingCreate */
+        /**
+         * TrainingCreate
+         * @description A request to train a 3D avatar from uploaded videos.
+         */
         TrainingCreate: {
             /**
              * Name
@@ -827,7 +1027,10 @@ export interface components {
             /** Consent */
             consent: boolean;
         };
-        /** Upload */
+        /**
+         * Upload
+         * @description A finished upload.
+         */
         Upload: {
             /** Id */
             id: string;
@@ -846,14 +1049,20 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** UploadProgress */
+        /**
+         * UploadProgress
+         * @description The number of bytes of an upload stored so far.
+         */
         UploadProgress: {
             /** Received */
             received: number;
         } & {
             [key: string]: unknown;
         };
-        /** UploadStart */
+        /**
+         * UploadStart
+         * @description A request to begin a chunked upload of ``size`` bytes.
+         */
         UploadStart: {
             /**
              * Kind
@@ -868,7 +1077,10 @@ export interface components {
             /** Size */
             size: number;
         };
-        /** UploadTicket */
+        /**
+         * UploadTicket
+         * @description A started upload and the largest chunk the server accepts, in bytes.
+         */
         UploadTicket: {
             /** Id */
             id: string;
@@ -877,7 +1089,10 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** Url */
+        /**
+         * Url
+         * @description A link to a media file.
+         */
         Url: {
             /** Url */
             url: string;
@@ -897,7 +1112,10 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
-        /** Variant */
+        /**
+         * Variant
+         * @description One speech-feature variant of an avatar, with its preview video.
+         */
         Variant: {
             /** Feature */
             feature: string;
@@ -919,7 +1137,10 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** Voice */
+        /**
+         * Voice
+         * @description A stock voice from the catalogue, or a cloned voice.
+         */
         Voice: {
             /** Id */
             id: string;
@@ -946,13 +1167,27 @@ export interface components {
             detail?: string | null;
             /** Sample Url */
             sample_url?: string | null;
+            /**
+             * Locked
+             * @description True if this session may not delete it
+             * @default false
+             */
+            locked: boolean;
         } & {
             [key: string]: unknown;
         };
-        /** VoiceCatalogue */
+        /**
+         * VoiceCatalogue
+         * @description The voices this session may use, by provider.
+         */
         VoiceCatalogue: {
             /** Elevenlabs */
             elevenlabs: components["schemas"]["Voice"][];
+            /**
+             * Kokoro
+             * @default []
+             */
+            kokoro: components["schemas"]["Voice"][];
             /** Mms */
             mms: components["schemas"]["Voice"][];
             /** Clone */
@@ -962,23 +1197,29 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** VoiceChoice */
+        /**
+         * VoiceChoice
+         * @description The voice a render speaks with, or ``upload`` for recorded audio.
+         */
         VoiceChoice: {
             /**
              * Provider
              * @enum {string}
              */
-            provider: "elevenlabs" | "mms" | "clone" | "upload";
+            provider: "elevenlabs" | "kokoro" | "mms" | "clone" | "upload";
             /** Id */
             id?: string | null;
         };
-        /** VoiceSampleRequest */
+        /**
+         * VoiceSampleRequest
+         * @description A request for a short sample of a stock voice.
+         */
         VoiceSampleRequest: {
             /**
              * Provider
              * @enum {string}
              */
-            provider: "elevenlabs" | "mms";
+            provider: "elevenlabs" | "kokoro" | "mms";
             /** Id */
             id: string;
         };

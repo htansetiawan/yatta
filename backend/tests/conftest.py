@@ -1,4 +1,5 @@
-"""Point Yatta at throwaway data and key files before any yatta module is imported."""
+"""Points Yatta at throwaway data and key files before any import of yatta."""
+
 import os
 import tempfile
 

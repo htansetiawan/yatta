@@ -1,63 +1,84 @@
-"""Synthesize speech with the ElevenLabs text-to-speech API for custom-audio renders.
+"""Speech from the ElevenLabs text-to-speech API, as a 16 kHz mono WAV.
 
-Standard library only, so any Python runs it:
+    python -m yatta.elevenlabs --list-voices
+    python -m yatta.elevenlabs --voice VOICE_ID --text "Hello" --output a.wav
 
-    python scripts/synthesize_elevenlabs.py --list-voices
-    python scripts/synthesize_elevenlabs.py --voice VOICE_ID --text "Hello ..." --output speech.wav
+Standard library only. Requests ``pcm_16000`` output and writes it as 16-bit
+mono PCM, the format the speech-feature extractors expect, then prints a JSON
+summary. The text is sent to ElevenLabs.
 
-The API key comes from ELEVENLABS_API_KEY or, if unset, the file
-~/.config/elevenlabs/api_key, or else an env-style ~/.elevenlabs/env
-(ELEVENLABS_API_KEY=..., or its only *KEY=... line). Keep it chmod 600 and
-out of Git. Requests
-``pcm_16000`` output and writes 16 kHz mono 16-bit PCM, the format
-``extract_deepspeech.py`` expects, and prints a JSON summary. The text is sent
-to ElevenLabs.
+The API key is ``ELEVENLABS_API_KEY`` from the environment or Yatta's env file
+(``yatta.config``); failing that, the file ~/.config/elevenlabs/api_key, or an
+env-style ~/.elevenlabs/env. Keep it chmod 600 and out of Git.
 """
 
 import argparse
 import json
-import os
 import urllib.error
 import urllib.request
 import wave
 from pathlib import Path
 
+from yatta.config import read_env_file, settings
+
 API = "https://api.elevenlabs.io/v1"
 KEY_FILE = Path("~/.config/elevenlabs/api_key").expanduser()
+ENV_FILE = Path("~/.elevenlabs/env").expanduser()
 RATE = 16000
 
 
-ENV_FILE = Path("~/.elevenlabs/env").expanduser()
+def env_file_key(path: Path) -> str | None:
+    """Finds the API key in an env-style file.
 
+    Takes ``ELEVENLABS_API_KEY``, else the file's only non-empty entry whose
+    name ends in KEY, so a file holding just ``API_KEY=...`` works too.
+    ``export`` prefixes are allowed.
 
-def parse_env_key(text):
-    """API key from env-file text: ELEVENLABS_API_KEY, else the only *KEY= entry, else None."""
-    entries = {}
-    for line in text.splitlines():
-        line = line.strip()
-        if line.startswith("export "):
-            line = line[len("export "):]
-        if "=" in line and not line.startswith("#"):
-            name, value = line.split("=", 1)
-            entries[name.strip()] = value.strip().strip("'\"")
+    Args:
+        path: The file; a missing file has no key.
+
+    Returns:
+        The key, or None when there is none or the choice is ambiguous.
+    """
+    entries = {
+        name.removeprefix("export ").strip(): value
+        for name, value in read_env_file(path).items()
+    }
     if entries.get("ELEVENLABS_API_KEY"):
         return entries["ELEVENLABS_API_KEY"]
-    keys = [value for name, value in entries.items() if name.upper().endswith("KEY") and value]
+    keys = [
+        value
+        for name, value in entries.items()
+        if name.upper().endswith("KEY") and value
+    ]
     return keys[0] if len(keys) == 1 else None
 
 
-def read_api_key(environ=os.environ, key_file=KEY_FILE, env_file=ENV_FILE):
-    """Return the API key from the environment, the key file or the env file, or None."""
-    key = environ.get("ELEVENLABS_API_KEY", "").strip()
+def read_api_key(
+    key_file: Path = KEY_FILE, env_file: Path = ENV_FILE
+) -> str | None:
+    """Returns the API key, or None when none is configured.
+
+    Looks in Yatta's settings first, then ``key_file``, then ``env_file``.
+    The two files are read on every call, so a key added there is picked up
+    without a restart.
+    """
+    key = settings.elevenlabs_api_key.strip()
     if not key and key_file.is_file():
         key = key_file.read_text().strip()
-    if not key and env_file.is_file():
-        key = parse_env_key(env_file.read_text()) or ""
+    if not key:
+        key = env_file_key(env_file) or ""
     return key or None
 
 
-def write_wav(pcm, path, rate=RATE):
-    """Write raw little-endian 16-bit mono PCM bytes as a WAV file; returns seconds."""
+def write_wav(pcm: bytes, path: Path, rate: int = RATE) -> float:
+    """Writes raw little-endian 16-bit mono PCM as a WAV file.
+
+    A trailing odd byte, half a sample, is dropped.
+
+    Returns:
+        The length in seconds.
+    """
     if len(pcm) % 2:
         pcm = pcm[:-1]
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -69,17 +90,29 @@ def write_wav(pcm, path, rate=RATE):
     return len(pcm) / 2 / rate
 
 
-def request(key, url, body=None):
+def request(key: str, url: str, body: dict | None = None) -> bytes:
+    """Calls the API, with a JSON body as a POST.
+
+    Raises:
+        SystemExit: The API answered with an HTTP error. Its body says why
+            (invalid key, missing permission, quota), so it is included.
+    """
     data = None if body is None else json.dumps(body).encode()
     headers = {"xi-api-key": key, "Content-Type": "application/json"}
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers), timeout=120) as response:
+        with urllib.request.urlopen(
+            urllib.request.Request(url, data=data, headers=headers), timeout=120
+        ) as response:
             return response.read()
-    except urllib.error.HTTPError as error:  # the body says why (invalid key, missing permission, quota)
-        raise SystemExit(f"ElevenLabs HTTP {error.code} for {url.split('?')[0]}: {error.read().decode(errors='replace')[:500]}")
+    except urllib.error.HTTPError as error:
+        detail = error.read().decode(errors="replace")[:500]
+        raise SystemExit(
+            f"ElevenLabs HTTP {error.code} for {url.split('?')[0]}: {detail}"
+        ) from error
 
 
-def main():
+def main() -> None:
+    """Lists the account's voices, or speaks text into a WAV file."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--list-voices", action="store_true")
     parser.add_argument("--voice", help="ElevenLabs voice ID")
@@ -89,20 +122,43 @@ def main():
     args = parser.parse_args()
     key = read_api_key()
     if not key:
-        parser.error(f"set ELEVENLABS_API_KEY or put the key in {KEY_FILE} or {ENV_FILE}")
+        parser.error(
+            "set ELEVENLABS_API_KEY in the environment or Yatta's env file, "
+            f"or put the key in {KEY_FILE} or {ENV_FILE}"
+        )
     if args.list_voices:
         for voice in json.loads(request(key, f"{API}/voices"))["voices"]:
             labels = voice.get("labels") or {}
-            print(json.dumps({"voice_id": voice["voice_id"], "name": voice["name"],
-                              "category": voice.get("category"), **labels}))
+            print(
+                json.dumps(
+                    {
+                        "voice_id": voice["voice_id"],
+                        "name": voice["name"],
+                        "category": voice.get("category"),
+                        **labels,
+                    }
+                )
+            )
         return
     if not (args.voice and args.text and args.output):
         parser.error("--voice, --text and --output are required")
-    pcm = request(key, f"{API}/text-to-speech/{args.voice}?output_format=pcm_{RATE}",
-                  {"text": args.text, "model_id": args.model})
+    pcm = request(
+        key,
+        f"{API}/text-to-speech/{args.voice}?output_format=pcm_{RATE}",
+        {"text": args.text, "model_id": args.model},
+    )
     seconds = write_wav(pcm, args.output)
-    print(json.dumps({"voice": args.voice, "model": args.model, "text": args.text,
-                      "output": str(args.output), "seconds": round(seconds, 3)}))
+    print(
+        json.dumps(
+            {
+                "voice": args.voice,
+                "model": args.model,
+                "text": args.text,
+                "output": str(args.output),
+                "seconds": round(seconds, 3),
+            }
+        )
+    )
 
 
 if __name__ == "__main__":

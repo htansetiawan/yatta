@@ -2,21 +2,43 @@ name: ci
 on:
   push: { branches: [main] }
   pull_request:
+
 jobs:
   backend:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: backend } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - run: uv venv --python 3.11 && uv pip install -e ".[dev]"
-      - run: .venv/bin/python -m pytest -q
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg
+      - run: uv sync --locked --extra dev --python 3.11
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest -q
+
   web:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: web } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
       - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
       - run: npm run build
+
+  # The web client's types are generated from the backend's OpenAPI document; fail if they're stale.
+  api-types:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: uv sync --locked --python 3.11
+        working-directory: backend
+      - run: npm ci && npm run gen:api && git diff --exit-code src/api/schema.d.ts
+        working-directory: web

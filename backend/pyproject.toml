@@ -3,16 +3,40 @@ name = "yatta"
 version = "0.1.0"
 description = "Yatta (やった) — personal avatar studio: API and render services"
 requires-python = ">=3.11"
+license = "MIT"
 dependencies = [
   "fastapi==0.162.0",
   "uvicorn==0.54.0",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "httpx>=0.27"]
+dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.8"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+# Google Python style: https://google.github.io/styleguide/pyguide.html
+[tool.ruff]
+line-length = 80
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "D", "SIM", "RUF"]
+ignore = [
+  "RUF001",  # "·" and "–" in user-facing strings are intended
+  "RUF002",
+  "RUF003",
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D"]
+"yatta/training/configs/*" = ["D", "N", "E501"]  # mmcv-style config files read by the training script
+
+[tool.ruff.lint.isort]
+known-first-party = ["yatta"]
 
 [build-system]
 requires = ["setuptools>=69"]

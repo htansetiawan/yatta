@@ -1,5 +1,5 @@
 {
-  "note": "ElevenLabs premade voices verified with Henry's key on 2026-10-24 by a one-word synthesis (the key lacks voices_read, so the account's voice list cannot be fetched). Aria, Charlotte and Rachel returned HTTP 402 and are omitted. MMS voices are Meta's local CPU models (CC-BY-NC 4.0).",
+  "note": "ElevenLabs premade voices, each checked on 2026-10-24 with a one-word synthesis (the API key used lacks voices_read, so the voice list could not be fetched). Aria, Charlotte and Rachel returned HTTP 402 and are omitted. MMS voices are Meta's local CPU models (CC-BY-NC 4.0).",
   "elevenlabs_model": "eleven_multilingual_v2",
   "elevenlabs": [
     {"id": "nPczCjzI2devNBz1zQrb", "name": "Brian", "gender": "male", "accent": "American", "style": "deep, narration"},
@@ -21,6 +21,17 @@
     {"id": "XrExE9yKIg1WjnnlVkGX", "name": "Matilda", "gender": "female", "accent": "American", "style": "friendly"},
     {"id": "Xb7hH8MSUJpSbSDYk0k2", "name": "Alice", "gender": "female", "accent": "British", "style": "confident"},
     {"id": "pFZP5JQG7iQjIQuC4Bku", "name": "Lily", "gender": "female", "accent": "British", "style": "warm"}
+  ],
+  "kokoro": [
+    {"id": "am_michael", "name": "Michael", "gender": "male", "accent": "American", "style": "clear · free, local"},
+    {"id": "am_fenrir", "name": "Fenrir", "gender": "male", "accent": "American", "style": "deep · free, local"},
+    {"id": "am_puck", "name": "Puck", "gender": "male", "accent": "American", "style": "upbeat · free, local"},
+    {"id": "af_heart", "name": "Heart", "gender": "female", "accent": "American", "style": "warm · free, local"},
+    {"id": "af_bella", "name": "Bella", "gender": "female", "accent": "American", "style": "bright · free, local"},
+    {"id": "af_nicole", "name": "Nicole", "gender": "female", "accent": "American", "style": "soft · free, local"},
+    {"id": "bm_george", "name": "George (Kokoro)", "gender": "male", "accent": "British", "style": "calm · free, local"},
+    {"id": "bm_fable", "name": "Fable", "gender": "male", "accent": "British", "style": "storyteller · free, local"},
+    {"id": "bf_emma", "name": "Emma", "gender": "female", "accent": "British", "style": "crisp · free, local"}
   ],
   "mms": [
     {"id": "eng", "name": "MMS English", "gender": "male", "accent": "generic", "style": "free, local"},
