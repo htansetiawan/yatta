@@ -3,6 +3,7 @@ name = "yatta"
 version = "0.1.0"
 description = "Yatta (やった) — personal avatar studio: API and render services"
 requires-python = ">=3.11"
+license = "MIT"
 dependencies = [
   "fastapi==0.162.0",
   "uvicorn==0.54.0",

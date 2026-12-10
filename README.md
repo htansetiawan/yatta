@@ -205,6 +205,6 @@ deploy/         systemd unit and Cloudflare Tunnel notes
 
 ## Licence and consent
 
-The engines Yatta drives have their own licences: GaussianTalker is research-only, F5-TTS weights and MMS voices are CC-BY-NC 4.0, the Basel Face Model is non-commercial, Kokoro-82M and LatentSync are Apache-2.0, LongCat-Video-Avatar is MIT, and MiniMax H3 has its own community licence. So the full stack is for personal and research use.
+Yatta's own code is under the [MIT License](LICENSE). The engines it drives have their own licences: GaussianTalker is research-only, F5-TTS weights and MMS voices are CC-BY-NC 4.0, the Basel Face Model is non-commercial, Kokoro-82M and LatentSync are Apache-2.0, LongCat-Video-Avatar is MIT, and MiniMax H3 has its own community licence. So the full stack is for personal and research use.
 
 Only make avatars or voice clones of yourself or of people who agreed. Yatta asks for that confirmation each time.
